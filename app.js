@@ -4636,7 +4636,6 @@
   function validateSettings() {
     if (state.rules.length > 10) return 'Допускается не более 10 правил.';
     if (state.imageSettings.bulk_rules.length > 30) return 'Допускается не более 30 массовых правил изображений.';
-    if (state.excludedLotIds.length > 250) return 'Допускается исключить не более 250 лотов.';
     for (var imageRuleIndex = 0; imageRuleIndex < state.imageSettings.bulk_rules.length; imageRuleIndex += 1) {
       var imageRule = state.imageSettings.bulk_rules[imageRuleIndex];
       if (imageRule.action === 'add') {
