@@ -567,18 +567,34 @@
     <form class="modal yandex-export-modal" id="yandex-export-form" role="dialog" aria-modal="true" aria-labelledby="yandex-export-title" novalidate>
       <p class="eyebrow" id="yandex-export-project"></p>
       <h2 id="yandex-export-title">Сформировать фид для Яндекса</h2>
-      <p>CSV будет содержать опубликованные квартиры, описания, цены и первое изображение каждого объявления.</p>
+      <p>Выберите условия отбора и изображения. Настройки и URL сохранятся для автоматических обновлений только после успешного формирования.</p>
       <label class="field"><span>URL страницы предложения</span><input id="yandex-export-url" type="text" inputmode="url" maxlength="2048" autocomplete="url" aria-describedby="yandex-url-suggestion" required></label>
       <div class="hidden" id="yandex-url-suggestion"><small>Стрелка вправо — принять подсказку.</small><button class="button button-secondary" id="accept-yandex-url" type="button">Использовать подсказку →</button></div>
       <p>Укажите общую страницу ЖК или шаблон: <code>{id}</code> — ID лота, <code>{house_id}</code> — ID новостройки, <code>{apartment_number}</code> — номер квартиры. Этот URL сохранится для объекта и будет использоваться при автоматическом обновлении. Новый URL применяется только после успешного ручного формирования.</p>
+      <fieldset id="yandex-export-options">
+        <legend>Условия отбора</legend>
+        <p>Все условия выполняются одновременно. Несколько допустимых значений в «Одно из» разделяйте точкой с запятой. Без условий — все опубликованные лоты.</p>
+        <div id="yandex-conditions"></div>
+        <button class="button button-secondary" id="yandex-add-condition" type="button">Добавить условие</button>
+        <div class="yandex-editor-actions"><button class="button button-secondary" id="yandex-preview-selection" type="button">Показать / обновить выборку</button><button class="button button-secondary" id="yandex-open-chessboard" type="button">Выбрать квартиры в шахматке</button><button class="button button-secondary" id="yandex-clear-selection" type="button">Снять точный выбор</button></div>
+        <small id="yandex-exact-count"></small>
+        <p>Шахматка ограничивает выбор конкретными ID. Без точного выбора новые подходящие лоты включаются автоматически.</p>
+        <h3>Изображения лотов</h3>
+        <p>Нажмите на квартиру и выберите изображение из её опубликованной галереи. По умолчанию используется первое. Выбор сохраняется отдельно для Яндекса.</p>
+        <p id="yandex-selection-count" role="status"></p>
+        <label class="field"><span>Найти лот для выбора изображения</span><input id="yandex-lot-search" type="search" placeholder="ID или номер квартиры"></label>
+        <div id="yandex-image-gallery"></div><div id="yandex-lots"></div>
+        <div class="yandex-editor-actions"><button class="button button-secondary" id="yandex-page-prev" type="button">← Назад</button><span id="yandex-page-number"></span><button class="button button-secondary" id="yandex-page-next" type="button">Далее →</button></div>
+      </fieldset>
       <p id="yandex-export-status" role="status" aria-live="polite"></p>
       <div id="yandex-export-issues"></div>
       <div class="modal-actions"><button class="button button-secondary" id="close-yandex-export" type="button">Закрыть</button><button class="button button-primary" id="download-yandex-feed" type="submit">Сформировать и скачать CSV</button></div>
     </form>
   </div>
-  <script src="yandex-feed.js?v=20261208-yandex-feed-1" defer></script>
+  <script src="yandex-feed.js?v=20261208-yandex-selection-1" defer></script>
+  <script src="yandex-editor.js?v=20261208-yandex-selection-1" defer></script>
   <script src="runtime-config.js?v=20261022-image-workflow-1" defer></script>
   <script src="access-config.js?v=20261022-image-workflow-1" defer></script>
-  <script src="access.js?v=20261208-yandex-auto-1" defer></script>
+  <script src="access.js?v=20261208-yandex-selection-1" defer></script>
 </body>
 </html>

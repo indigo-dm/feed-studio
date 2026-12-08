@@ -6,6 +6,7 @@
   var yandexExportController = null;
   var yandexStatusSequence = 0;
   var yandexExportSaving = false;
+  var yandexExportOpening = false;
   var REPOSITORY = String(RUNTIME.repository || 'indigo-dm/novyy-gorizont-feed');
   var DATA_ROOT = String(RUNTIME.dataRoot || '').replace(/\/$/, '');
   var SERVICE_ROOT = String(RUNTIME.serviceRoot || (DATA_ROOT ? DATA_ROOT.replace(/\/data$/, '') : '')).replace(/\/$/, '');
@@ -499,6 +500,7 @@
   }
 
   function chessboardCandidates(context) {
+    if (context === 'yandex') return window.FEED_STUDIO_YANDEX_EDITOR.candidates();
     var filters = chessboardFiltersForContext(context);
     if (filters) {
       var base = Object.assign({}, filters, { selection_ids: [] });
@@ -516,6 +518,7 @@
   }
 
   function chessboardSelectedIds(context) {
+    if (context === 'yandex') return window.FEED_STUDIO_YANDEX_EDITOR.selectedIds();
     var filters = chessboardFiltersForContext(context);
     if (filters) return Array.isArray(filters.selection_ids) ? filters.selection_ids.map(String) : [];
     var rule = state.rules.find(function (item) { return item.id === state.activeRuleId; });
@@ -621,6 +624,7 @@
   function closeChessboard() {
     $('#chessboard-modal').classList.add('hidden');
     document.body.classList.remove('chessboard-modal-open');
+    if (state.chessboardContext === 'yandex') $('#yandex-export-modal').classList.remove('hidden');
   }
 
   function applyChessboardSelection() {
@@ -628,6 +632,7 @@
     var context = state.chessboardContext;
     var filters = chessboardFiltersForContext(context);
     closeChessboard();
+    if (context === 'yandex') window.FEED_STUDIO_YANDEX_EDITOR.applyIds(ids);
     if (filters) {
       filters.selection_ids = ids;
       state.page = 1;
@@ -1575,8 +1580,14 @@
     }
   }
 
-  function openYandexExport() {
-    if (!state.project || !state.inventory) return;
+  async function openYandexExport() {
+    if (!state.project || !state.inventory || yandexExportOpening) return;
+    yandexExportOpening = true;
+    var slug = state.project.slug;
+    try { await loadYandexFeedStatus(slug); }
+    finally { yandexExportOpening = false; }
+    if (!state.project || state.project.slug !== slug) return;
+    if (!state.yandexFeedStatus || state.yandexFeedStatus.error && !state.yandexFeedStatus.configured) {showToast('Не удалось получить сохранённые настройки Яндекса. Повторите открытие.');return;}
     var lastUrl = state.yandexFeedStatus && state.yandexFeedStatus.url_template || '';
     $('#yandex-export-project').textContent = state.project.name;
     $('#yandex-export-url').value = lastUrl;
@@ -1585,6 +1596,9 @@
     renderYandexUrlSuggestion();
     $('#yandex-export-status').textContent = '';
     $('#yandex-export-issues').replaceChildren();
+    window.FEED_STUDIO_YANDEX_EDITOR.open(state.yandexFeedStatus && state.yandexFeedStatus.settings, state.inventory, loadYandexExportData, function () {
+      $('#yandex-export-modal').classList.add('hidden');openChessboard('yandex');
+    });
     $('#yandex-export-modal').classList.remove('hidden');
     $('#yandex-export-url').focus();
   }
@@ -1600,7 +1614,7 @@
     $('#yandex-feed-public').classList.toggle('hidden', !ready);
     $('#open-yandex-export').textContent = ready ? 'Сформировать заново / изменить URL' : 'Сформировать CSV для Яндекса';
     $('#yandex-feed-public-status').textContent = ready
-      ? 'Предложений: ' + status.offers + '. Сформирован ' + formatDateTime(status.generated_at) + '. ' + (status.error ? 'Автообновление не завершено: ' + status.error : status.source_fresh === false ? 'Опубликованные данные обновились; фид Яндекса ожидает обновления.' : 'Автообновление включено.')
+      ? 'Предложений: ' + status.offers + '. Сформирован ' + formatDateTime(status.generated_at) + '. ' + (status.settings ? 'Условий: ' + status.settings.conditions.length + '. ' + (status.settings.include_ids.length ? 'Точный выбор: ' + status.settings.include_ids.length + '. ' : '') : '') + (status.error ? 'Автообновление не завершено: ' + status.error : status.source_fresh === false ? 'Опубликованные данные обновились; фид Яндекса ожидает обновления.' : 'Автообновление включено.')
       : status && status.error ? status.error : 'Постоянная ссылка появится после первого ручного формирования.';
     var link = $('#yandex-feed-public-link');
     if (ready) { link.href = status.url; link.textContent = status.url; }
@@ -1642,24 +1656,32 @@
     $('#open-yandex-export').focus();
   }
 
+  async function loadYandexExportData(signal) {
+    var project = state.project;
+    var responses = await Promise.all(['avito.xml','inventory.json'].map(function (file) {return fetch(dataUrl(project.base) + '/' + file,{cache:'no-store',signal:signal});}));
+    if (responses.some(function (response) {return !response.ok;})) throw new Error('Не удалось получить опубликованный фид или каталог: HTTP ' + responses.find(function (r) {return !r.ok;}).status + '. Повторите запрос.');
+    return {xml:await responses[0].text(),inventory:await responses[1].json(),sourceEtag:responses[0].headers.get('ETag') || '',inventoryEtag:responses[1].headers.get('ETag') || ''};
+  }
+
   async function downloadYandexFeed(event) {
     event.preventDefault();
     if (yandexExportController || !state.project) return;
     var project = state.project;
     var template;
-    try { template = window.FEED_STUDIO_YANDEX.validateTemplate($('#yandex-export-url').value); }
+    var settings;
+    try { template = window.FEED_STUDIO_YANDEX.validateTemplate($('#yandex-export-url').value); settings = window.FEED_STUDIO_YANDEX_EDITOR.settings(); }
     catch (error) { $('#yandex-export-status').textContent = error.message; return; }
     var controller = new AbortController();
     yandexExportController = controller;
     var timeout = window.setTimeout(function () { controller.abort(); }, 60000);
     $('#download-yandex-feed').disabled = true;
     $('#yandex-export-url').disabled = true;
+    $('#yandex-export-options').disabled = true;
     $('#yandex-export-issues').replaceChildren();
     $('#yandex-export-status').textContent = 'Формируем CSV и обновляем постоянную ссылку…';
     try {
-      var response = await fetch(dataUrl(project.base) + '/avito.xml', { cache: 'no-store', signal: controller.signal });
-      if (!response.ok) throw new Error('Не удалось получить опубликованный фид: HTTP ' + response.status + '. Повторите запрос.');
-      var result = window.FEED_STUDIO_YANDEX.generate(await response.text(), { urlTemplate: template, projectName: project.name });
+      var data = await loadYandexExportData(controller.signal);
+      var result = window.FEED_STUDIO_YANDEX.generate(data.xml, { urlTemplate: template, projectName: project.name,settings:settings,inventory:data.inventory });
       if (controller.signal.aborted || state.project.slug !== project.slug) return;
       var credential = window.FEED_STUDIO_CREDENTIAL && window.FEED_STUDIO_CREDENTIAL.get ? window.FEED_STUDIO_CREDENTIAL.get() : '';
       if (!credential) throw new Error('Повторите вход в Feed Studio для сохранения фида.');
@@ -1667,7 +1689,9 @@
       var body = new FormData();
       body.append('project',project.slug);
       body.append('url_template',template);
-      body.append('source_etag',response.headers.get('ETag') || '');
+      body.append('source_etag',data.sourceEtag);
+      body.append('inventory_etag',data.inventoryEtag);
+      body.append('settings',JSON.stringify(settings));
       body.append('offers',String(result.offers));
       body.append('file',csv,project.slug + '-yandex.csv');
       yandexExportSaving = true;
@@ -1701,6 +1725,7 @@
       $('#close-yandex-export').disabled = false;
       $('#download-yandex-feed').disabled = false;
       $('#yandex-export-url').disabled = false;
+      $('#yandex-export-options').disabled = false;
     }
   }
 

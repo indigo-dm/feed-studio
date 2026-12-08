@@ -50,6 +50,7 @@ source += `
   await page.locator('#open-yandex-export').waitFor({state:'visible'});
   check(exportRequests === 0, 'Feed generated automatically');
   await page.locator('#open-yandex-export').click();
+  await page.locator('#yandex-export-modal').waitFor({state:'visible'});
   check(await page.locator('#yandex-export-url').inputValue() === '', 'URL silently assigned');
   await page.locator('#yandex-export-url').press('ArrowRight');
   check(await page.locator('#yandex-export-url').inputValue() === '', 'Example URL accepted as a real suggestion');
@@ -86,6 +87,7 @@ source += `
   await page.reload({waitUntil:'networkidle'});
   await page.locator('#yandex-feed-public').waitFor({state:'visible'});
   await page.locator('#open-yandex-export').click();
+  await page.locator('#yandex-export-modal').waitFor({state:'visible'});
   check(await page.locator('#yandex-export-url').inputValue() === template, 'Last URL not restored after reload');
   await page.locator('#yandex-export-url').fill('');
   check(await page.locator('#yandex-export-url').getAttribute('placeholder') === template, 'Displayed hint differs from saved URL');
@@ -108,6 +110,7 @@ source += `
   await page.waitForTimeout(500);
   await page.locator('[data-view="dashboard"]').click();
   await page.locator('#open-yandex-export').click();
+  await page.locator('#yandex-export-modal').waitFor({state:'visible'});
   check(await page.locator('#yandex-export-url').getAttribute('placeholder') === 'https://zhk-orion.ru/', 'Orion hint missing');
   check(await page.locator('#yandex-export-url').inputValue() === '', 'Orion hint became automatic URL');
   await page.locator('#yandex-export-url').press('Shift+ArrowRight');
