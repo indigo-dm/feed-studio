@@ -2,6 +2,7 @@
   'use strict';
 
   var RUNTIME = window.FEED_STUDIO_RUNTIME || {};
+  var MAX_UPLOAD_IMAGE_WIDTH = 1200;
   var REPOSITORY = String(RUNTIME.repository || 'indigo-dm/novyy-gorizont-feed');
   var DATA_ROOT = String(RUNTIME.dataRoot || '').replace(/\/$/, '');
   var SERVICE_ROOT = String(RUNTIME.serviceRoot || (DATA_ROOT ? DATA_ROOT.replace(/\/data$/, '') : '')).replace(/\/$/, '');
@@ -2665,20 +2666,49 @@
     renderMaterialUploadState();
   }
 
+  function uploadImageDimensions(width, height) {
+    if (!(width > 0) || !(height > 0) || !Number.isFinite(width) || !Number.isFinite(height)) throw new Error('Некорректные размеры изображения.');
+    var scale = Math.min(1, MAX_UPLOAD_IMAGE_WIDTH / width);
+    return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+  }
+
+  async function optimizeSvgMaterial(file) {
+    var documentSvg = new DOMParser().parseFromString(await file.text(), 'image/svg+xml');
+    var root = documentSvg.documentElement;
+    if (root.localName !== 'svg' || documentSvg.querySelector('parsererror')) throw new Error('Не удалось прочитать SVG.');
+    var source = URL.createObjectURL(file);
+    try {
+      var image = await new Promise(function (resolve, reject) {
+        var element = new Image();
+        element.onload = function () { resolve(element); };
+        element.onerror = function () { reject(new Error('Не удалось прочитать размеры SVG.')); };
+        element.src = source;
+      });
+      var dimensions = uploadImageDimensions(image.naturalWidth, image.naturalHeight);
+      if (!root.hasAttribute('viewBox')) root.setAttribute('viewBox', '0 0 ' + image.naturalWidth + ' ' + image.naturalHeight);
+      root.setAttribute('width', String(dimensions.width));
+      root.setAttribute('height', String(dimensions.height));
+      root.style.setProperty('width', dimensions.width + 'px', 'important');
+      root.style.setProperty('height', dimensions.height + 'px', 'important');
+      return new File([new XMLSerializer().serializeToString(documentSvg)], file.name, { type: 'image/svg+xml' });
+    } finally {
+      URL.revokeObjectURL(source);
+    }
+  }
+
   async function optimizeMaterialFile(file) {
     var allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'];
     if (!file || allowed.indexOf(file.type) < 0) throw new Error('Выберите JPG, PNG, WebP или SVG.');
     if (file.size > 20 * 1024 * 1024) throw new Error('Исходный файл не должен превышать 20 МБ.');
     if (file.type === 'image/svg+xml') {
       if (file.size > 10 * 1024 * 1024) throw new Error('SVG не должен превышать 10 МБ.');
-      return file;
+      return optimizeSvgMaterial(file);
     }
     var bitmap = await createImageBitmap(file);
-    var maxSide = 2400;
-    var scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    var dimensions = uploadImageDimensions(bitmap.width, bitmap.height);
     var canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.width = dimensions.width;
+    canvas.height = dimensions.height;
     var context = canvas.getContext('2d');
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     if (bitmap.close) bitmap.close();
@@ -2867,10 +2897,9 @@
     if (!file || allowed.indexOf(file.type) < 0) throw new Error('Выберите изображение JPG, PNG или WebP.');
     if (file.size > 20 * 1024 * 1024) throw new Error('Исходный файл не должен превышать 20 МБ.');
     var bitmap = await createImageBitmap(file);
-    var maxSide = 2000;
-    var scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-    var width = Math.max(1, Math.round(bitmap.width * scale));
-    var height = Math.max(1, Math.round(bitmap.height * scale));
+    var dimensions = uploadImageDimensions(bitmap.width, bitmap.height);
+    var width = dimensions.width;
+    var height = dimensions.height;
     var canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -2888,8 +2917,8 @@
       if (quality > 0.7) {
         quality -= 0.06;
       } else {
-        var reducedWidth = Math.max(900, Math.round(canvas.width * 0.86));
-        var reducedHeight = Math.max(675, Math.round(canvas.height * 0.86));
+        var reducedWidth = Math.max(1, Math.floor(canvas.width * 0.86));
+        var reducedHeight = Math.max(1, Math.round(canvas.height * reducedWidth / canvas.width));
         if (reducedWidth === canvas.width && reducedHeight === canvas.height) break;
         var reduced = document.createElement('canvas');
         reduced.width = reducedWidth;
@@ -2917,7 +2946,8 @@
     var libraryItems = await ensureImageLibraryFingerprints();
     var originalDigest = await blobSha256(file);
     var localExact = originalDigest && libraryItems.find(function (item) {
-      return String(item.digest || '').toLowerCase() === originalDigest;
+      return Number(item.width) > 0 && Number(item.width) <= MAX_UPLOAD_IMAGE_WIDTH &&
+        String(item.digest || '').toLowerCase() === originalDigest;
     });
     if (localExact) return { item: localExact, reused: true };
     var optimized = await optimizeImageFile(file);

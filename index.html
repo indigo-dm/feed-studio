@@ -173,7 +173,7 @@
                 <input id="library-image-file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
                 <div class="image-drop-zone" id="library-image-drop-zone" role="button" tabindex="0" aria-label="Загрузить изображения в библиотеку">
                   <span class="image-drop-icon">＋</span>
-                  <div><strong>Загрузить изображения в библиотеку</strong><small>До 20 файлов · JPG, PNG или WebP · дубликаты будут проверены</small></div>
+                  <div><strong>Загрузить изображения в библиотеку</strong><small>До 20 файлов · JPG, PNG или WebP · ширина до 1200 px с сохранением пропорций · дубликаты будут проверены</small></div>
                   <button class="button button-secondary" id="choose-library-image-files" type="button">Выбрать файлы</button>
                 </div>
                 <div class="bulk-image-selection" id="library-image-upload-selection"></div>
@@ -386,7 +386,7 @@
               <input id="material-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/svg+xml" hidden>
               <div class="image-drop-zone" id="material-drop-zone" tabindex="0" role="button" aria-label="Загрузить фирменный материал">
                 <span class="image-drop-icon">＋</span>
-                <div><strong>Перетащите логотип или рендер сюда</strong><small>JPG, PNG, WebP или SVG. Растровые файлы автоматически уменьшаются до 2400 px.</small></div>
+                <div><strong>Перетащите логотип или рендер сюда</strong><small>JPG, PNG, WebP или SVG. Ширина автоматически уменьшается до 1200 px с сохранением пропорций.</small></div>
                 <button class="button button-primary" id="choose-material-file" type="button">Выбрать файл</button>
               </div>
               <p class="image-upload-status" id="material-upload-status"></p>
@@ -551,6 +551,6 @@
   </div>
   <script src="runtime-config.js?v=20261022-image-workflow-1" defer></script>
   <script src="access-config.js?v=20261022-image-workflow-1" defer></script>
-  <script src="access.js?v=20261206-lot-capacity-1" defer></script>
+  <script src="access.js?v=20261206-upload-width-1200-1" defer></script>
 </body>
 </html>
