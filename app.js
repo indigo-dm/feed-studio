@@ -1577,10 +1577,27 @@
     $('#yandex-export-project').textContent = state.project.name;
     $('#yandex-export-url').value = '';
     $('#yandex-export-url').placeholder = state.project.slug === 'orion' ? 'https://zhk-orion.ru/' : 'https://example.ru/flats/{id}';
+    $('#yandex-export-url').dataset.suggestedUrl = state.project.slug === 'orion' ? 'https://zhk-orion.ru/' : '';
+    renderYandexUrlSuggestion();
     $('#yandex-export-status').textContent = '';
     $('#yandex-export-issues').replaceChildren();
     $('#yandex-export-modal').classList.remove('hidden');
     $('#yandex-export-url').focus();
+  }
+
+  function renderYandexUrlSuggestion() {
+    var input = $('#yandex-export-url');
+    $('#yandex-url-suggestion').classList.toggle('hidden', !input.dataset.suggestedUrl || Boolean(input.value) || input.disabled);
+  }
+
+  function acceptYandexUrlSuggestion() {
+    var input = $('#yandex-export-url');
+    if (input.disabled || input.value || !input.dataset.suggestedUrl) return false;
+    input.value = input.dataset.suggestedUrl;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
   }
 
   function closeYandexExport() {
@@ -4926,6 +4943,11 @@
   }
 
   function bindStaticEvents() {
+    $('#yandex-export-url').addEventListener('input', renderYandexUrlSuggestion);
+    $('#yandex-export-url').addEventListener('keydown', function (event) {
+      if (event.key === 'ArrowRight' && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && acceptYandexUrlSuggestion()) event.preventDefault();
+    });
+    $('#accept-yandex-url').addEventListener('click', acceptYandexUrlSuggestion);
     $('#open-yandex-export').addEventListener('click', openYandexExport);
     $('#yandex-export-form').addEventListener('submit', downloadYandexFeed);
     $('#close-yandex-export').addEventListener('click', closeYandexExport);
