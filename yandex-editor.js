@@ -40,15 +40,19 @@
     });
   }
   function closeGallery(lotId) {
+    if($('yandex-image-picker').open)$('yandex-image-picker').close();
     active='';renderLots();
     var tile=Array.from($('yandex-lots').children).find(function (node) {return node.dataset.yandexLot===lotId;});
     if(tile){tile.focus({preventScroll:true});tile.scrollIntoView({block:'center',inline:'nearest'});}
   }
   function renderGallery(record) {
     var root=$('yandex-image-gallery');root.replaceChildren();
-    if (!record) return;
-    var title=document.createElement('h3');title.textContent='Изображение для лота '+record.id;root.appendChild(title);
-    var close=document.createElement('button');close.type='button';close.className='button button-secondary';close.textContent='Закрыть выбор изображений';close.addEventListener('click',function () {closeGallery(record.id);});root.appendChild(close);
+    var picker=$('yandex-image-picker');
+    if (!record) {if(picker.open)picker.close();return;}
+    var heading=document.createElement('div');heading.className='yandex-picker-heading';root.appendChild(heading);
+    var title=document.createElement('h3');title.id='yandex-image-picker-title';title.textContent='Выбор изображения · '+(record.fields.ApartmentNumber?'кв. '+record.fields.ApartmentNumber+' · ':'')+'ID '+record.id;heading.appendChild(title);
+    var close=document.createElement('button');close.type='button';close.className='button button-secondary';close.textContent='Закрыть выбор изображений';close.addEventListener('click',function () {closeGallery(record.id);});heading.appendChild(close);
+    var note=document.createElement('p');note.textContent='Выберите одну картинку для этой квартиры. После выбора окно закроется, и новая картинка появится в карточке лота.';root.appendChild(note);
     var reset=document.createElement('button');reset.type='button';reset.className='button button-secondary';reset.textContent='Использовать первое изображение автоматически';reset.addEventListener('click',function () {delete draft.images[record.id];closeGallery(record.id);});root.appendChild(reset);
     var gallery=document.createElement('div');gallery.className='yandex-image-options';root.appendChild(gallery);
     var selected;try {selected=api.selectedImage(record,settings());} catch (_) {}
@@ -58,6 +62,7 @@
       var label=document.createElement('span');label.textContent='Изображение '+(index+1)+(image.id==='brand-card'?' · брендированная карточка':'');button.append(img,label);
       button.addEventListener('click',function () {draft.images[record.id]={id:image.id,url:image.url};closeGallery(record.id);});gallery.appendChild(button);
     });
+    if(!picker.open){picker.showModal();picker.scrollTop=0;close.focus({preventScroll:true});}
   }
   function renderLots() {
     var root=$('yandex-lots');root.replaceChildren();$('yandex-image-gallery').replaceChildren();
@@ -76,7 +81,7 @@
       var image, error='';try {image=api.selectedImage(record,settings());} catch (e) {error=e.message;}
       if (image) {var img=document.createElement('img');img.src=image.url;img.alt='';img.loading='lazy';button.appendChild(img);}
       var label=document.createElement('span');label.textContent=(record.fields.ApartmentNumber?'Кв. '+record.fields.ApartmentNumber+' · ':'')+'ID '+record.id+' · '+(record.fields.Rooms || 'Студия')+' комн. · '+(record.fields.Square || '—')+' м²'+(draft.images[record.id]?' · свой выбор':' · первое изображение')+(error?' · Требуется выбрать изображение':'');button.appendChild(label);
-      button.addEventListener('click',function () {active=record.id;renderLots();$('yandex-image-gallery').scrollIntoView({block:'nearest'});});root.appendChild(button);
+      button.addEventListener('click',function () {active=record.id;renderLots();});root.appendChild(button);
     });
     renderGallery(selected.find(function (record) {return record.id===active;}));
   }
@@ -98,5 +103,8 @@
   $('yandex-page-prev').addEventListener('click',function () {page--;renderLots();});$('yandex-page-next').addEventListener('click',function () {page++;renderLots();});
   $('yandex-clear-selection').addEventListener('click',function () {draft.include_ids=[];page=0;renderLots();});
   $('yandex-open-chessboard').addEventListener('click',async function () {try {settings();if(!snapshot && !(await refresh()))return;chessboard();}catch(error){report(error);}});
+  $('yandex-image-picker').addEventListener('keydown',function (event) {if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeGallery(active);}});
+  $('yandex-image-picker').addEventListener('cancel',function (event) {event.preventDefault();closeGallery(active);});
+  $('yandex-image-picker').addEventListener('click',function (event) {var rect=this.getBoundingClientRect();if(event.target===this && (event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom))closeGallery(active);});
   window.FEED_STUDIO_YANDEX_EDITOR={open:open,settings:settings,candidates:function () {return eligible(true).map(function (r) {return Object.assign({},r.item || {},{id:r.id,rooms:r.fields.Rooms,area:r.fields.Square,floor:r.fields.Floor,source_values:r.fields});});},selectedIds:function () {return draft.include_ids.slice();},applyIds:function (ids) {draft.include_ids=ids;page=0;renderLots();}};
 }());

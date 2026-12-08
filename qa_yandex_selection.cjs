@@ -13,6 +13,7 @@ source+=String.raw`
     {id:'002',rooms:'1',area:'40',floor:'8',house_id:'h1',house:'Дом 1',plan_id:'plan-b',source_tags:['Rooms','Floor','Price','Square'],source_values:{ApartmentNumber:'24'},feed_images:[{id:'brand-card',url:'https://assets.example.test/brand-002.png'}]},
     {id:'003',rooms:'2',area:'60',floor:'7',house_id:'h1',house:'Дом 1',plan_id:'plan-a',source_tags:['Rooms','Floor','Price','Square'],source_values:{ApartmentNumber:'30'},feed_images:[{id:'brand-card',url:'https://assets.example.test/brand-003.png'}]}
   ]};
+  inventory.items[0].feed_images.push(...Array.from({length:33},(_,i)=>({id:'extra-'+i,url:'https://assets.example.test/extra-'+i+'.jpg'})));
   let exportXml='<Ads>'+inventory.items.map(item=>'<Ad><Id>'+item.id+'</Id><Rooms>'+item.rooms+'</Rooms><Square>'+item.area+'</Square><Floor>'+item.floor+'</Floor><Price>12000000</Price><ApartmentNumber>'+item.source_values.ApartmentNumber+'</ApartmentNumber><Description>Final published description</Description><Images>'+item.feed_images.map(image=>'<Image url="'+image.url+'"/>').join('')+'</Images></Ad>').join('')+'</Ads>';
   const dataHeaders={'Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'ETag','ETag':'"snapshot"'};
   await page.route('https://feed-api.indigo-dm.ru/data/projects/novyy-gorizont/inventory.json*',route=>route.fulfill({status:200,contentType:'application/json',headers:dataHeaders,body:JSON.stringify(inventory)}));
@@ -46,6 +47,17 @@ source+=String.raw`
   check(await page.locator('#yandex-export-modal').isVisible(),'Editor not restored after chessboard');
   check((await page.locator('#yandex-selection-count').innerText()).includes('Подходят: 1 из 3'),'Exact IDs not applied');
   await page.locator('[data-yandex-lot="001"]').click();
+  check(await page.locator('#yandex-image-picker').evaluate(el=>el.matches(':modal')&&!el.closest('#yandex-export-form')),'Picker is not a separate modal above lot cards');
+  check(await page.locator('.yandex-image-choice').count()===35,'Long gallery incomplete');
+  await page.keyboard.press('Shift+Tab');
+  check(await page.locator('#yandex-image-picker').evaluate(el=>el.contains(document.activeElement)),'Keyboard focus escaped picker');
+  await page.screenshot({path:path.join(frontend,'../../.tmp/yandex-image-picker-desktop.png')});
+  await page.keyboard.press('Escape');
+  check(!(await page.locator('#yandex-image-picker').isVisible())&&await page.locator('#yandex-export-modal').isVisible(),'Escape closed export instead of image picker');
+  await page.locator('[data-yandex-lot="001"]').click();
+  await page.mouse.click(5,5);
+  check(!(await page.locator('#yandex-image-picker').isVisible())&&await page.locator('#yandex-export-modal').isVisible(),'Backdrop did not close only picker');
+  await page.locator('[data-yandex-lot="001"]').click();
   await page.locator('.yandex-image-choice').nth(1).click();
   check((await page.locator('#yandex-selection-count').innerText()).includes('Индивидуально выбрано изображений: 1'),'Individual image not selected');
   check(await page.locator('#yandex-image-gallery').textContent()==='','Gallery stays open after image selection');
@@ -76,6 +88,7 @@ source+=String.raw`
   await page.waitForFunction(()=>document.querySelector('#yandex-selection-count').textContent.includes('Подходят: 1 из 3'));
   await page.locator('[data-yandex-lot="001"]').click();
   check(await page.locator('.yandex-image-choice').nth(1).getAttribute('aria-pressed')==='true','Saved image not restored');
+  await page.getByRole('button',{name:'Закрыть выбор изображений',exact:true}).click();
   exportXml=exportXml.replace('<Image url="https://assets.example.test/photo-001.jpg"/>','');
   await page.locator('#download-yandex-feed').click();
   await page.waitForFunction(()=>document.querySelector('#yandex-export-issues').textContent.includes('больше не входит'));
@@ -87,6 +100,9 @@ source+=String.raw`
   await page.getByLabel('Значение условия',{exact:true}).first().fill('2');
   await page.setViewportSize({width:390,height:844});
   await page.locator('[data-yandex-lot="001"]').click();
+  const pickerGeometry=await page.locator('#yandex-image-picker').evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,scroll:el.scrollWidth,client:el.clientWidth}));
+  check(pickerGeometry.width<=390&&pickerGeometry.height<=844&&pickerGeometry.scroll<=pickerGeometry.client+1,'Mobile image picker overflows viewport');
+  await page.screenshot({path:path.join(frontend,'../../.tmp/yandex-image-picker-mobile.png')});
   await page.locator('.yandex-image-choice').first().click();
   check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('src')==='https://assets.example.test/brand-001.png','Mobile gallery does not close or refresh tile');
   await page.locator('.yandex-export-modal').evaluate(el=>{el.scrollTop=0;});
