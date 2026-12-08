@@ -11,6 +11,25 @@ source += `
   const check = (condition, message) => {if (!condition) throw new Error(message);};
   let exportRequests = 0;
   let failExport = false;
+  let failSave = false;
+  let saves = 0;
+  const savedFeeds = new Map();
+  await page.route('https://feed-api.indigo-dm.ru/yandex-feed*', async route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Authorization, Content-Type'}});
+    if (route.request().method() === 'GET') {
+      const project = new URL(route.request().url()).searchParams.get('project');
+      return route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(savedFeeds.get(project) || {project,configured:false})});
+    }
+    saves++;
+    if (failSave) return route.fulfill({status:503,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify({error:'Сохранение временно недоступно: HTTP 503'})});
+    const form = await new Response(route.request().postDataBuffer(),{headers:{'Content-Type':route.request().headers()['content-type']}}).formData();
+    check(form.get('source_etag') === '"qa-source"', 'Source version not sent');
+    check((await form.get('file').text()).startsWith('ID,URL,Image'), 'Invalid persisted CSV');
+    const project = form.get('project');
+    const saved = {project,configured:true,url_template:form.get('url_template'),offers:Number(form.get('offers')),generated_at:new Date().toISOString(),source_fresh:true,url:'https://feed-api.indigo-dm.ru/data/projects/'+project+'/yandex.csv'};
+    savedFeeds.set(project,saved);
+    return route.fulfill({status:201,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(saved)});
+  });
   await page.route('https://feed-api.indigo-dm.ru/data/projects.json*', route => {
     const registry = JSON.parse(fs.readFileSync(path.join(dataRoot,'projects.json'),'utf8'));
     registry.projects.forEach(project => {project.available = ['novyy-gorizont','orion'].includes(project.slug);});
@@ -25,7 +44,7 @@ source += `
   const exportXml = '<Ads><Ad><Id>00123</Id><Price>12500000</Price><Rooms>2</Rooms><Square>42.22</Square><Description>Final description</Description><Images><Image url="https://assets.example.test/branded.png"/></Images></Ad></Ads>';
   await page.route('https://feed-api.indigo-dm.ru/data/projects/novyy-gorizont/avito.xml', route => {
     exportRequests++;
-    return route.fulfill({status:failExport ? 503 : 200,contentType:'application/xml',headers:{'Access-Control-Allow-Origin':'*'},body:exportXml});
+    return route.fulfill({status:failExport ? 503 : 200,contentType:'application/xml',headers:{'Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'ETag','ETag':'"qa-source"'},body:exportXml});
   });
   await page.goto('http://localhost/#dashboard', {waitUntil:'networkidle'});
   await page.locator('#open-yandex-export').waitFor({state:'visible'});
@@ -52,7 +71,10 @@ source += `
   check(download.suggestedFilename() === 'novyy-gorizont-yandex.csv', 'Wrong download filename');
   check(csv.startsWith('ID,URL,Image,Title,Description,Price,Currency') && csv.includes('00123,https://example.test/test-export/00123?qa=on-demand'), 'CSV data mismatch');
   check(submitted === null, 'Settings changed during export');
-  check(!(await page.evaluate(value => Object.values(localStorage).some(item=>item.includes(value)),template)), 'URL persisted without consent');
+  check(!(await page.evaluate(value => Object.values(localStorage).some(item=>item.includes(value)),template)), 'URL saved only in browser storage');
+  check(saves === 1 && savedFeeds.get('novyy-gorizont').url_template === template, 'URL not persisted on server');
+  const stableLink = await page.locator('#yandex-feed-public-link').getAttribute('href');
+  check(stableLink.endsWith('/novyy-gorizont/yandex.csv'), 'Stable link missing');
   await page.setViewportSize({width:390,height:844});
   check(await page.locator('#yandex-export-modal .modal').evaluate(node => node.scrollWidth <= node.clientWidth + 1 && node.getBoundingClientRect().height <= innerHeight - 39), 'Mobile modal overflow');
   const artifactDir = path.resolve(frontend,'../../.tmp/yandex-export-20261208');
@@ -61,6 +83,27 @@ source += `
   await page.keyboard.press('Escape');
   check(!(await page.locator('#yandex-export-modal').isVisible()), 'Escape did not close dialog');
   await page.setViewportSize({width:1440,height:1000});
+  await page.reload({waitUntil:'networkidle'});
+  await page.locator('#yandex-feed-public').waitFor({state:'visible'});
+  await page.locator('#open-yandex-export').click();
+  check(await page.locator('#yandex-export-url').inputValue() === template, 'Last URL not restored after reload');
+  await page.locator('#yandex-export-url').fill('');
+  check(await page.locator('#yandex-export-url').getAttribute('placeholder') === template, 'Displayed hint differs from saved URL');
+  await page.locator('#yandex-export-url').press('ArrowRight');
+  check(await page.locator('#yandex-export-url').inputValue() === template, 'Saved URL hint was not accepted');
+  const nextTemplate = 'https://changed.example.test/flats/{id}';
+  await page.locator('#yandex-export-url').fill(nextTemplate);
+  failSave = true;
+  await page.locator('#download-yandex-feed').click();
+  await page.waitForFunction(() => document.querySelector('#yandex-export-status').textContent.includes('503'));
+  check(savedFeeds.get('novyy-gorizont').url_template === template, 'Failed manual save replaced URL');
+  failSave = false;
+  const replacementDownload = page.waitForEvent('download');
+  await page.locator('#download-yandex-feed').click();
+  await replacementDownload;
+  check(savedFeeds.get('novyy-gorizont').url_template === nextTemplate, 'New manual URL not persisted');
+  check(await page.locator('#yandex-feed-public-link').getAttribute('href') === stableLink, 'Manual URL change changed public feed address');
+  await page.locator('#close-yandex-export').click();
   await page.locator('#project-select').selectOption('orion');
   await page.waitForTimeout(500);
   await page.locator('[data-view="dashboard"]').click();
@@ -79,10 +122,10 @@ source += `
   await page.locator('#accept-yandex-url').click();
   check(await page.locator('#yandex-export-url').inputValue() === 'https://zhk-orion.ru/', 'Clickable suggestion failed');
   await page.locator('#close-yandex-export').click();
-  check(exportRequests === 2, 'Unexpected automatic export requests');
+  check(exportRequests === 4 && saves === 3, 'Unexpected automatic export requests');
   const unexpectedErrors = errors.filter(message => message !== 'Failed to load resource: the server responded with a status of 503 (Service Unavailable)');
   check(unexpectedErrors.length === 0, 'Browser JavaScript errors: ' + JSON.stringify(unexpectedErrors));
-  console.log(JSON.stringify({ok:true,on_demand:true,url_required:true,network_retry:true,csv_download:true,no_settings_writes:true,no_url_persistence:true,mobile:true,orion_hint_only:true,accept_right_arrow:true,accept_click:true,manual_url_preserved:true}));
+  console.log(JSON.stringify({ok:true,manual_first_only:true,url_required:true,network_retry:true,csv_download:true,no_unrelated_settings_writes:true,server_persistence:true,last_url_restored:true,failed_change_preserves_url:true,stable_public_link:true,mobile:true,orion_hint_only:true,accept_right_arrow:true,accept_click:true,manual_url_preserved:true}));
   await browser.close();
 })().catch(error => {console.error(error);process.exit(1);});
 `;

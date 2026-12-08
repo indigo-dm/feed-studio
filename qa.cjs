@@ -285,6 +285,7 @@ const contentTypes = {
         }]
       }) });
     }
+    if (url.pathname === '/yandex-feed' && route.request().method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ project: url.searchParams.get('project'), configured: false }) });
     if (url.pathname === '/status') return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ request: 77, status: 'building' }) });
     return route.fulfill({ status: 404, body: 'Not found' });
   });

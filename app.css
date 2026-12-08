@@ -196,3 +196,4 @@ body.image-lightbox-open{overflow:hidden}
 @media(max-width:640px){.preview-toolbar,.material-toolbar{grid-template-columns:1fr}.preview-toolbar .search-field,.material-toolbar .search-field{grid-column:auto}}
 .yandex-export-modal{max-height:calc(100dvh - 40px);overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
 #yandex-url-suggestion{display:grid;gap:8px;margin-top:8px}
+#yandex-feed-public{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}#yandex-feed-public-link{min-width:0;overflow-wrap:anywhere;font-size:12px}

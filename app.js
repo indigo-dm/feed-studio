@@ -4,12 +4,15 @@
   var RUNTIME = window.FEED_STUDIO_RUNTIME || {};
   var MAX_UPLOAD_IMAGE_WIDTH = 1200;
   var yandexExportController = null;
+  var yandexStatusSequence = 0;
+  var yandexExportSaving = false;
   var REPOSITORY = String(RUNTIME.repository || 'indigo-dm/novyy-gorizont-feed');
   var DATA_ROOT = String(RUNTIME.dataRoot || '').replace(/\/$/, '');
   var SERVICE_ROOT = String(RUNTIME.serviceRoot || (DATA_ROOT ? DATA_ROOT.replace(/\/data$/, '') : '')).replace(/\/$/, '');
   var FEED_ROOT = String(RUNTIME.feedRoot || 'https://indigo-dm.github.io/feed-studio/feeds').replace(/\/$/, '');
   var state = {
     registry: null,
+    yandexFeedStatus: null,
     project: null,
     inventory: null,
     status: null,
@@ -1574,10 +1577,11 @@
 
   function openYandexExport() {
     if (!state.project || !state.inventory) return;
+    var lastUrl = state.yandexFeedStatus && state.yandexFeedStatus.url_template || '';
     $('#yandex-export-project').textContent = state.project.name;
-    $('#yandex-export-url').value = '';
-    $('#yandex-export-url').placeholder = state.project.slug === 'orion' ? 'https://zhk-orion.ru/' : 'https://example.ru/flats/{id}';
-    $('#yandex-export-url').dataset.suggestedUrl = state.project.slug === 'orion' ? 'https://zhk-orion.ru/' : '';
+    $('#yandex-export-url').value = lastUrl;
+    $('#yandex-export-url').placeholder = lastUrl || (state.project.slug === 'orion' ? 'https://zhk-orion.ru/' : 'https://example.ru/flats/{id}');
+    $('#yandex-export-url').dataset.suggestedUrl = lastUrl || (state.project.slug === 'orion' ? 'https://zhk-orion.ru/' : '');
     renderYandexUrlSuggestion();
     $('#yandex-export-status').textContent = '';
     $('#yandex-export-issues').replaceChildren();
@@ -1588,6 +1592,37 @@
   function renderYandexUrlSuggestion() {
     var input = $('#yandex-export-url');
     $('#yandex-url-suggestion').classList.toggle('hidden', !input.dataset.suggestedUrl || Boolean(input.value) || input.disabled);
+  }
+
+  function renderYandexFeedStatus() {
+    var status = state.yandexFeedStatus;
+    var ready = Boolean(status && status.configured);
+    $('#yandex-feed-public').classList.toggle('hidden', !ready);
+    $('#open-yandex-export').textContent = ready ? 'Сформировать заново / изменить URL' : 'Сформировать CSV для Яндекса';
+    $('#yandex-feed-public-status').textContent = ready
+      ? 'Предложений: ' + status.offers + '. Сформирован ' + formatDateTime(status.generated_at) + '. ' + (status.error ? 'Автообновление не завершено: ' + status.error : status.source_fresh === false ? 'Опубликованные данные обновились; фид Яндекса ожидает обновления.' : 'Автообновление включено.')
+      : status && status.error ? status.error : 'Постоянная ссылка появится после первого ручного формирования.';
+    var link = $('#yandex-feed-public-link');
+    if (ready) { link.href = status.url; link.textContent = status.url; }
+    else { link.removeAttribute('href'); link.textContent = ''; }
+  }
+
+  async function loadYandexFeedStatus(expectedSlug) {
+    var sequence = ++yandexStatusSequence;
+    var credential = window.FEED_STUDIO_CREDENTIAL && window.FEED_STUDIO_CREDENTIAL.get ? window.FEED_STUDIO_CREDENTIAL.get() : '';
+    if (!credential || !uploadServiceUrl()) return;
+    try {
+      var response = await fetch(serviceEndpoint('/yandex-feed?project=' + encodeURIComponent(expectedSlug)), {cache:'no-store',headers:{Authorization:'Bearer ' + credential}});
+      var status = await response.json();
+      if (!response.ok) throw new Error(status.error || 'Не удалось получить состояние фида Яндекса.');
+      if (sequence !== yandexStatusSequence || !state.project || state.project.slug !== expectedSlug || status.project !== expectedSlug) return;
+      state.yandexFeedStatus = status;
+      renderYandexFeedStatus();
+    } catch (error) {
+      if (sequence !== yandexStatusSequence || !state.project || state.project.slug !== expectedSlug) return;
+      state.yandexFeedStatus = {configured:false,error:error.message};
+      renderYandexFeedStatus();
+    }
   }
 
   function acceptYandexUrlSuggestion() {
@@ -1601,6 +1636,7 @@
   }
 
   function closeYandexExport() {
+    if (yandexExportSaving) return;
     if (yandexExportController) yandexExportController.abort();
     $('#yandex-export-modal').classList.add('hidden');
     $('#open-yandex-export').focus();
@@ -1619,12 +1655,30 @@
     $('#download-yandex-feed').disabled = true;
     $('#yandex-export-url').disabled = true;
     $('#yandex-export-issues').replaceChildren();
-    $('#yandex-export-status').textContent = 'Получаем опубликованный фид и формируем CSV…';
+    $('#yandex-export-status').textContent = 'Формируем CSV и обновляем постоянную ссылку…';
     try {
       var response = await fetch(dataUrl(project.base) + '/avito.xml', { cache: 'no-store', signal: controller.signal });
       if (!response.ok) throw new Error('Не удалось получить опубликованный фид: HTTP ' + response.status + '. Повторите запрос.');
       var result = window.FEED_STUDIO_YANDEX.generate(await response.text(), { urlTemplate: template, projectName: project.name });
       if (controller.signal.aborted || state.project.slug !== project.slug) return;
+      var credential = window.FEED_STUDIO_CREDENTIAL && window.FEED_STUDIO_CREDENTIAL.get ? window.FEED_STUDIO_CREDENTIAL.get() : '';
+      if (!credential) throw new Error('Повторите вход в Feed Studio для сохранения фида.');
+      var csv = new Blob([result.csv], { type: 'text/csv;charset=utf-8' });
+      var body = new FormData();
+      body.append('project',project.slug);
+      body.append('url_template',template);
+      body.append('source_etag',response.headers.get('ETag') || '');
+      body.append('offers',String(result.offers));
+      body.append('file',csv,project.slug + '-yandex.csv');
+      yandexExportSaving = true;
+      $('#close-yandex-export').disabled = true;
+      var savedResponse = await fetch(serviceEndpoint('/yandex-feed'), {method:'POST',headers:{Authorization:'Bearer ' + credential},body:body,signal:controller.signal});
+      var saved = await savedResponse.json();
+      if (!savedResponse.ok) throw new Error(saved.error || 'Не удалось сохранить фид Яндекса.');
+      if (controller.signal.aborted || state.project.slug !== project.slug) return;
+      ++yandexStatusSequence;
+      state.yandexFeedStatus = saved;
+      renderYandexFeedStatus();
       var url = URL.createObjectURL(new Blob([result.csv], { type: 'text/csv;charset=utf-8' }));
       var link = document.createElement('a');
       link.href = url;
@@ -1633,8 +1687,9 @@
       link.click();
       link.remove();
       window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-      $('#yandex-export-status').textContent = 'CSV сформирован и передан на скачивание. Предложений: ' + result.offers + '.';
+      $('#yandex-export-status').textContent = 'Постоянная ссылка обновлена, URL сохранён для автообновления. CSV передан на скачивание. Предложений: ' + result.offers + '.';
     } catch (error) {
+      if (yandexExportSaving && state.project && state.project.slug === project.slug) loadYandexFeedStatus(project.slug);
       $('#yandex-export-status').textContent = error.name === 'AbortError' ? 'Запрос прерван или время ожидания истекло. Можно повторить.' : error.message;
       $('#yandex-export-issues').innerHTML = (error.issues || []).slice(0, 20).map(function (issue) {
         return '<p><strong>ID ' + esc(issue.id || 'не указан') + '</strong>: ' + esc(issue.messages.join('; ')) + '</p>';
@@ -1642,6 +1697,8 @@
     } finally {
       window.clearTimeout(timeout);
       yandexExportController = null;
+      yandexExportSaving = false;
+      $('#close-yandex-export').disabled = false;
       $('#download-yandex-feed').disabled = false;
       $('#yandex-export-url').disabled = false;
     }
@@ -4646,6 +4703,7 @@
   }
 
   function renderAll() {
+    renderYandexFeedStatus();
     renderProjectChrome();
     renderStats();
     renderLots();
@@ -4943,6 +5001,9 @@
   }
 
   function bindStaticEvents() {
+    $('#copy-yandex-feed-link').addEventListener('click', function () {
+      if (state.yandexFeedStatus && state.yandexFeedStatus.url) copyText(state.yandexFeedStatus.url).then(function () { showToast('Ссылка на фид скопирована'); }).catch(function () { showToast('Не удалось скопировать ссылку. Выделите её вручную.'); });
+    });
     $('#yandex-export-url').addEventListener('input', renderYandexUrlSuggestion);
     $('#yandex-export-url').addEventListener('keydown', function (event) {
       if (event.key === 'ArrowRight' && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && acceptYandexUrlSuggestion()) event.preventDefault();
@@ -5298,7 +5359,7 @@
   }
 
   function loadProjectServices(slug, loadToken) {
-    Promise.all([loadMaterialLibrary(slug), loadImageLibrary(slug), loadSourceFeedStatus(slug)]).then(function () {
+    Promise.all([loadMaterialLibrary(slug), loadImageLibrary(slug), loadSourceFeedStatus(slug), loadYandexFeedStatus(slug)]).then(function () {
       if (loadToken !== state.projectLoadToken || !state.project || state.project.slug !== slug) return;
       renderAssets();
       renderImageLibrary();
@@ -5307,6 +5368,7 @@
   }
 
   async function loadProject(slug, preservePublication) {
+    if (!state.project || state.project.slug !== slug) { ++yandexStatusSequence; state.yandexFeedStatus = null; }
     stopPublishPolling();
     stopFeedRefreshPolling();
     stopValidationPolling();
@@ -5373,6 +5435,7 @@
       state.materialUploadMessage = '';
       state.materialUploadTone = '';
       state.sourceFeedStatus = null;
+      state.yandexFeedStatus = null;
       state.sourceFeedBusy = false;
       state.validation = null;
       state.validationBusy = false;
