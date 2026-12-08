@@ -3,6 +3,7 @@
 
   var RUNTIME = window.FEED_STUDIO_RUNTIME || {};
   var MAX_UPLOAD_IMAGE_WIDTH = 1200;
+  var yandexExportController = null;
   var REPOSITORY = String(RUNTIME.repository || 'indigo-dm/novyy-gorizont-feed');
   var DATA_ROOT = String(RUNTIME.dataRoot || '').replace(/\/$/, '');
   var SERVICE_ROOT = String(RUNTIME.serviceRoot || (DATA_ROOT ? DATA_ROOT.replace(/\/data$/, '') : '')).replace(/\/$/, '');
@@ -1568,6 +1569,64 @@
     if (state.assets && state.assets.brand) {
       document.documentElement.style.setProperty('--project-gold', state.assets.brand.gold);
       document.documentElement.style.setProperty('--project-ink', state.assets.brand.green_dark);
+    }
+  }
+
+  function openYandexExport() {
+    if (!state.project || !state.inventory) return;
+    $('#yandex-export-project').textContent = state.project.name;
+    $('#yandex-export-url').value = '';
+    $('#yandex-export-url').placeholder = state.project.slug === 'orion' ? 'https://zhk-orion.ru/' : 'https://example.ru/flats/{id}';
+    $('#yandex-export-status').textContent = '';
+    $('#yandex-export-issues').replaceChildren();
+    $('#yandex-export-modal').classList.remove('hidden');
+    $('#yandex-export-url').focus();
+  }
+
+  function closeYandexExport() {
+    if (yandexExportController) yandexExportController.abort();
+    $('#yandex-export-modal').classList.add('hidden');
+    $('#open-yandex-export').focus();
+  }
+
+  async function downloadYandexFeed(event) {
+    event.preventDefault();
+    if (yandexExportController || !state.project) return;
+    var project = state.project;
+    var template;
+    try { template = window.FEED_STUDIO_YANDEX.validateTemplate($('#yandex-export-url').value); }
+    catch (error) { $('#yandex-export-status').textContent = error.message; return; }
+    var controller = new AbortController();
+    yandexExportController = controller;
+    var timeout = window.setTimeout(function () { controller.abort(); }, 60000);
+    $('#download-yandex-feed').disabled = true;
+    $('#yandex-export-url').disabled = true;
+    $('#yandex-export-issues').replaceChildren();
+    $('#yandex-export-status').textContent = 'Получаем опубликованный фид и формируем CSV…';
+    try {
+      var response = await fetch(dataUrl(project.base) + '/avito.xml', { cache: 'no-store', signal: controller.signal });
+      if (!response.ok) throw new Error('Не удалось получить опубликованный фид: HTTP ' + response.status + '. Повторите запрос.');
+      var result = window.FEED_STUDIO_YANDEX.generate(await response.text(), { urlTemplate: template, projectName: project.name });
+      if (controller.signal.aborted || state.project.slug !== project.slug) return;
+      var url = URL.createObjectURL(new Blob([result.csv], { type: 'text/csv;charset=utf-8' }));
+      var link = document.createElement('a');
+      link.href = url;
+      link.download = project.slug + '-yandex.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      $('#yandex-export-status').textContent = 'CSV сформирован и передан на скачивание. Предложений: ' + result.offers + '.';
+    } catch (error) {
+      $('#yandex-export-status').textContent = error.name === 'AbortError' ? 'Запрос прерван или время ожидания истекло. Можно повторить.' : error.message;
+      $('#yandex-export-issues').innerHTML = (error.issues || []).slice(0, 20).map(function (issue) {
+        return '<p><strong>ID ' + esc(issue.id || 'не указан') + '</strong>: ' + esc(issue.messages.join('; ')) + '</p>';
+      }).join('') + (error.issues && error.issues.length > 20 ? '<p>Показаны первые 20 предложений с ошибками.</p>' : '');
+    } finally {
+      window.clearTimeout(timeout);
+      yandexExportController = null;
+      $('#download-yandex-feed').disabled = false;
+      $('#yandex-export-url').disabled = false;
     }
   }
 
@@ -4867,6 +4926,11 @@
   }
 
   function bindStaticEvents() {
+    $('#open-yandex-export').addEventListener('click', openYandexExport);
+    $('#yandex-export-form').addEventListener('submit', downloadYandexFeed);
+    $('#close-yandex-export').addEventListener('click', closeYandexExport);
+    $('#yandex-export-modal').addEventListener('click', function (event) { if (event.target === event.currentTarget) closeYandexExport(); });
+    document.addEventListener('keydown', function (event) { if (event.key === 'Escape' && !$('#yandex-export-modal').classList.contains('hidden')) closeYandexExport(); });
     window.addEventListener('focus', refreshRegistryVersion);
     window.addEventListener('resize', fitLivePromotion);
     if (window.ResizeObserver && $('#preview-canvas')) {

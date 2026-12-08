@@ -96,6 +96,12 @@
             <article class="stat-card"><span>Активных акций</span><strong id="stat-promotions">—</strong><small>правила брендирования</small></article>
             <article class="stat-card"><span>Последнее обновление</span><strong class="stat-date" id="stat-updated">—</strong><small>московское время</small></article>
           </div>
+          <article class="panel validation-panel" id="yandex-feed-panel">
+            <p class="eyebrow">Выгрузка по запросу</p>
+            <h2>Фид для Яндекс Директа</h2>
+            <p>Универсальный CSV из опубликованного фида выбранного объекта. При формировании укажите URL страницы предложения. Изменения из черновика попадут в выгрузку после применения к фиду.</p>
+            <button class="button button-secondary" id="open-yandex-export" type="button">Сформировать CSV для Яндекса</button>
+          </article>
           <article class="panel validation-panel" id="feed-validation-panel">
             <div class="validation-heading">
               <div>
@@ -549,8 +555,21 @@
       </div>
     </div>
   </div>
+  <div class="modal-backdrop hidden" id="yandex-export-modal">
+    <form class="modal yandex-export-modal" id="yandex-export-form" role="dialog" aria-modal="true" aria-labelledby="yandex-export-title" novalidate>
+      <p class="eyebrow" id="yandex-export-project"></p>
+      <h2 id="yandex-export-title">Сформировать фид для Яндекса</h2>
+      <p>CSV будет содержать опубликованные квартиры, описания, цены и первое изображение каждого объявления.</p>
+      <label class="field"><span>URL страницы предложения</span><input id="yandex-export-url" type="text" inputmode="url" maxlength="2048" autocomplete="url" required></label>
+      <p>Укажите общую страницу ЖК или шаблон: <code>{id}</code> — ID лота, <code>{house_id}</code> — ID новостройки, <code>{apartment_number}</code> — номер квартиры. Ссылка используется только для этой выгрузки.</p>
+      <p id="yandex-export-status" role="status" aria-live="polite"></p>
+      <div id="yandex-export-issues"></div>
+      <div class="modal-actions"><button class="button button-secondary" id="close-yandex-export" type="button">Закрыть</button><button class="button button-primary" id="download-yandex-feed" type="submit">Сформировать и скачать CSV</button></div>
+    </form>
+  </div>
+  <script src="yandex-feed.js?v=20261208-yandex-feed-1" defer></script>
   <script src="runtime-config.js?v=20261022-image-workflow-1" defer></script>
   <script src="access-config.js?v=20261022-image-workflow-1" defer></script>
-  <script src="access.js?v=20261206-upload-width-1200-1" defer></script>
+  <script src="access.js?v=20261208-yandex-feed-1" defer></script>
 </body>
 </html>
