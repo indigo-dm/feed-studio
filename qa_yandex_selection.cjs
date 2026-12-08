@@ -48,6 +48,17 @@ source+=String.raw`
   await page.locator('[data-yandex-lot="001"]').click();
   await page.locator('.yandex-image-choice').nth(1).click();
   check((await page.locator('#yandex-selection-count').innerText()).includes('Индивидуально выбрано изображений: 1'),'Individual image not selected');
+  check(await page.locator('#yandex-image-gallery').textContent()==='','Gallery stays open after image selection');
+  check(await page.locator('[data-yandex-lot="001"] img').getAttribute('src')==='https://assets.example.test/photo-001.jpg','Lot does not display selected image');
+  check(await page.locator('[data-yandex-lot="001"]').evaluate(el=>el===document.activeElement),'Focus not returned to lot');
+  await page.locator('[data-yandex-lot="001"]').click();
+  await page.getByRole('button',{name:'Закрыть выбор изображений',exact:true}).click();
+  check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('src')==='https://assets.example.test/photo-001.jpg','Closing gallery changed image');
+  await page.locator('[data-yandex-lot="001"]').click();
+  await page.getByRole('button',{name:'Использовать первое изображение автоматически',exact:true}).click();
+  check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('src')==='https://assets.example.test/brand-001.png','Reset does not close gallery and refresh tile');
+  await page.locator('[data-yandex-lot="001"]').click();
+  await page.locator('.yandex-image-choice').nth(1).click();
   await page.screenshot({path:path.join(frontend,'../../.tmp/yandex-selection-desktop.png')});
   const downloadPromise=page.waitForEvent('download');
   await page.locator('#download-yandex-feed').click();
@@ -75,6 +86,9 @@ source+=String.raw`
   check(saves===1,'Empty selection replaced valid feed');
   await page.getByLabel('Значение условия',{exact:true}).first().fill('2');
   await page.setViewportSize({width:390,height:844});
+  await page.locator('[data-yandex-lot="001"]').click();
+  await page.locator('.yandex-image-choice').first().click();
+  check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('src')==='https://assets.example.test/brand-001.png','Mobile gallery does not close or refresh tile');
   await page.locator('.yandex-export-modal').evaluate(el=>{el.scrollTop=0;});
   await page.screenshot({path:path.join(frontend,'../../.tmp/yandex-selection-mobile.png')});
   const geometry=await page.locator('.yandex-export-modal').evaluate(el=>({width:el.getBoundingClientRect().width,scroll:el.scrollWidth,client:el.clientWidth}));

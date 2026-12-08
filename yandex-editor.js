@@ -39,18 +39,24 @@
       row.append(field,op,input,list,remove);root.appendChild(row);
     });
   }
+  function closeGallery(lotId) {
+    active='';renderLots();
+    var tile=Array.from($('yandex-lots').children).find(function (node) {return node.dataset.yandexLot===lotId;});
+    if(tile){tile.focus({preventScroll:true});tile.scrollIntoView({block:'center',inline:'nearest'});}
+  }
   function renderGallery(record) {
     var root=$('yandex-image-gallery');root.replaceChildren();
     if (!record) return;
     var title=document.createElement('h3');title.textContent='Изображение для лота '+record.id;root.appendChild(title);
-    var reset=document.createElement('button');reset.type='button';reset.className='button button-secondary';reset.textContent='Использовать первое изображение автоматически';reset.addEventListener('click',function () {delete draft.images[record.id];renderLots();});root.appendChild(reset);
+    var close=document.createElement('button');close.type='button';close.className='button button-secondary';close.textContent='Закрыть выбор изображений';close.addEventListener('click',function () {closeGallery(record.id);});root.appendChild(close);
+    var reset=document.createElement('button');reset.type='button';reset.className='button button-secondary';reset.textContent='Использовать первое изображение автоматически';reset.addEventListener('click',function () {delete draft.images[record.id];closeGallery(record.id);});root.appendChild(reset);
     var gallery=document.createElement('div');gallery.className='yandex-image-options';root.appendChild(gallery);
     var selected;try {selected=api.selectedImage(record,settings());} catch (_) {}
     record.gallery.forEach(function (image,index) {
       var button=document.createElement('button');button.type='button';button.className='yandex-image-choice'+(selected && selected.url===image.url?' selected':'');button.setAttribute('aria-pressed',String(Boolean(selected && selected.url===image.url)));
       var img=document.createElement('img');img.src=image.url;img.alt='Изображение '+(index+1);img.loading='lazy';
       var label=document.createElement('span');label.textContent='Изображение '+(index+1)+(image.id==='brand-card'?' · брендированная карточка':'');button.append(img,label);
-      button.addEventListener('click',function () {draft.images[record.id]={id:image.id,url:image.url};renderLots();});gallery.appendChild(button);
+      button.addEventListener('click',function () {draft.images[record.id]={id:image.id,url:image.url};closeGallery(record.id);});gallery.appendChild(button);
     });
   }
   function renderLots() {
