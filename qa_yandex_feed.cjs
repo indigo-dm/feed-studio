@@ -42,10 +42,17 @@ const { chromium } = require('playwright');
       check(api.generate(source.replaceAll('<Price>12500000.50</Price>',''),options).offers === 2, 'Optional price incorrectly required');
       const large = api.generate(xml(Array.from({length:1000},(_,i)=>String(i))),{...options,urlTemplate:'https://zhk-orion.ru/'});
       check(large.offers === 1000,'Thousand-lot export truncated');
+      const existing = 'Квартира-студия, 42.22 м², 12 этаж';
+      const doc = new DOMParser().parseFromString(source,'application/xml');
+      doc.querySelectorAll('Ad').forEach(ad=>{const title=doc.createElement('Title');title.textContent=existing;ad.appendChild(title);ad.querySelector('Description').textContent=existing;});
+      const complete = api.generate(new XMLSerializer().serializeToString(doc),options).csv;
+      check((complete.match(/Квартира-студия/g)||[]).length===4, 'Existing details duplicated');
+      const missing = api.generate(source.replaceAll('<Rooms>Студия</Rooms>','').replaceAll('<Floor>12</Floor>','').replaceAll('<Square>42.22</Square>',''),options);
+      check(missing.csv.includes('RUB,,,'), 'Missing values fabricated');
       return {checks, csv:result.csv, largeCsv:large.csv};
     });
     const parsed = spawnSync(process.env.PYTHON || 'python',['-c',
-      'import sys,json,csv,io;d=json.load(sys.stdin);r=list(csv.DictReader(io.StringIO(d["csv"])));assert list(r[0])==["ID","URL","Image","Title","Description","Price","Currency","Rooms","Floor","Square"];assert r[0]["ID"]=="00123";assert r[0]["URL"]=="https://example.test/flats/00123?house=77&number=12%2F3";assert r[0]["Image"]=="https://example.test/branded.png";assert r[0]["Description"]=="Текст, "+chr(34)+"кавычки"+chr(34)+" & символы"+chr(10)+"Новая строка"+chr(10)+"с описанием";assert r[0]["Price"]=="12500000.50" and r[0]["Currency"]=="RUB";assert r[0]["Rooms"]=="Студия" and r[0]["Floor"]=="12" and r[0]["Square"]=="42.22";large=list(csv.DictReader(io.StringIO(d["largeCsv"])));assert [x["ID"] for x in large]==[str(i) for i in range(1000)];print("CSV parsed independently: 1000 lots")'
+      'import sys,json,csv,io;d=json.load(sys.stdin);r=list(csv.DictReader(io.StringIO(d["csv"])));assert list(r[0])==["ID","URL","Image","Title","Description","Price","Currency","custom_label_0","custom_label_1","custom_label_2"];assert r[0]["ID"]=="00123";assert r[0]["URL"]=="https://example.test/flats/00123?house=77&number=12%2F3";assert r[0]["Image"]=="https://example.test/branded.png";assert r[0]["Description"]=="Текст, "+chr(34)+"кавычки"+chr(34)+" & символы"+chr(10)+"Новая строка"+chr(10)+"с описанием"+chr(10)*2+"Квартира-студия, 42,22 м², 12 этаж";assert r[0]["Price"]=="12500000.50" and r[0]["Currency"]=="RUB";assert r[0]["custom_label_0"]=="Комнат: Студия" and r[0]["custom_label_1"]=="Этаж: 12" and r[0]["custom_label_2"]=="Площадь: 42,22 м²";assert all(x in r[0]["Title"] for x in ("Квартира-студия","42,22 м²","12 этаж"));large=list(csv.DictReader(io.StringIO(d["largeCsv"])));assert [x["ID"] for x in large]==[str(i) for i in range(1000)];print("CSV parsed independently: 1000 lots")'
     ],{input:JSON.stringify(report),encoding:'utf8'});
     assert.equal(parsed.status,0,parsed.stderr);
     console.log(JSON.stringify({ok:true,browser_checks:report.checks,standard_csv_parser:true,lots:1000}));

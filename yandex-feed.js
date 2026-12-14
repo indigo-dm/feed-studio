@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var FIELDS = ['ID', 'URL', 'Image', 'Title', 'Description', 'Price', 'Currency', 'Rooms', 'Floor', 'Square'];
+  var FIELDS = ['ID', 'URL', 'Image', 'Title', 'Description', 'Price', 'Currency', 'custom_label_0', 'custom_label_1', 'custom_label_2'];
   var TOKENS = ['id', 'house_id', 'apartment_number'];
 
   function normalizeSettings(value) {
@@ -108,6 +108,22 @@
     return /[",\r\n]/.test(cell) ? '"' + cell.replace(/"/g, '""') + '"' : cell;
   }
 
+  function withDetails(value, details, separator) {
+    function normalized(text) { return text.toLowerCase().replace(/,/g, '.').replace(/\s/g, ''); }
+    var existing = normalized(value);
+    var missing = details.filter(function (detail) {
+      if (!detail) return false;
+      var needle = normalized(detail);
+      var start = existing.indexOf(needle);
+      while (start >= 0) {
+        if (start === 0 || !/[0-9]/.test(existing[start - 1])) return false;
+        start = existing.indexOf(needle, start + 1);
+      }
+      return true;
+    });
+    return value + (value && missing.length ? separator : '') + missing.join(', ');
+  }
+
   function generate(xml, options) {
     var template = validateTemplate(options.urlTemplate);
     var settings = normalizeSettings(options.settings);
@@ -138,7 +154,10 @@
       var title = ['0', 'Студия'].indexOf(rooms) >= 0 ? 'Квартира-студия' : rooms ? rooms + '-комнатная квартира' : 'Квартира';
       var area = text(ad, 'Square').replace('.', ',');
       title = text(ad, 'Title') || title + (area ? ', ' + area + ' м²' : '') + ' — ' + options.projectName;
-      rows.push([id, new URL(url).href, image, title, plainText(text(ad, 'Description')), price, price ? 'RUB' : '', rooms, text(ad, 'Floor'), text(ad, 'Square').replace(',', '.')]);
+      var floor = text(ad, 'Floor');
+      var roomName = ['0', 'Студия'].indexOf(rooms) >= 0 ? 'Квартира-студия' : rooms ? rooms + '-комнатная квартира' : '';
+      var details = [roomName, area ? area + ' м²' : '', floor ? floor + ' этаж' : ''];
+      rows.push([id, new URL(url).href, image, withDetails(title, details, ' · '), withDetails(plainText(text(ad, 'Description')), details, '\n\n'), price, price ? 'RUB' : '', rooms ? 'Комнат: ' + rooms : '', floor ? 'Этаж: ' + floor : '', area ? 'Площадь: ' + area + ' м²' : '']);
     });
     if (issues.length) {
       var error = new Error('Не удалось сформировать фид: проверьте ' + issues.length + ' предложений.');
