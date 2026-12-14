@@ -2,6 +2,7 @@
   'use strict';
   var api = window.FEED_STUDIO_YANDEX;
   var draft, snapshot, all = [], page = 0, active = '', load, chessboard, sequence = 0, loading = false;
+  var persist, editRevision=0;
   var $ = function (id) {return document.getElementById(id);};
   var names = {Rooms:'Комнатность',plan_id:'Планировка',house_id:'Дом',Floor:'Этаж',Square:'Площадь, м²',Price:'Цена, ₽',Decoration:'Отделка',ApartmentNumber:'Номер квартиры',NewDevelopmentId:'ID новостройки'};
   var ops = {eq:'Равно',neq:'Не равно',contains:'Содержит',gte:'Не меньше',lte:'Не больше',in:'Одно из (через ;)'};
@@ -9,6 +10,42 @@
   function settings() {return api.normalizeSettings(draft);}
   function eligible(ignoreIds) {return all.filter(function (record) {return api.matches(record,settings(),ignoreIds);});}
   function report(error) {$('yandex-export-status').textContent=error.message;}
+  function changed() {
+    renderLots();
+    var value,current=++editRevision,opened=sequence;
+    try {value=settings();} catch (_) {$('yandex-draft-status').textContent='Заполните условие — выборка обновится автоматически.';return;}
+    if(!persist)return;
+    $('yandex-draft-status').textContent='Сохраняем настройки выборки…';
+    persist(value).then(function () {if(opened===sequence && current===editRevision)$('yandex-draft-status').textContent='Настройки выборки сохранены. Для обновления фида нажмите «Сформировать и скачать CSV».';},function () {if(opened===sequence && current===editRevision)$('yandex-draft-status').textContent='Выборка сохранена в этом браузере; сервер временно недоступен. Повторите изменение или формирование.';});
+  }
+  function previewUrl(value) {
+    try {
+      var url=new URL(value);
+      var root=new URL((window.FEED_STUDIO_RUNTIME || {}).serviceRoot || 'https://feed-api.indigo-dm.ru');
+      if(url.pathname.indexOf('/media/')===0 && ['indigo-feed-studio-gateway.pages.dev','indigo-feed-studio-upload.indigo-dm-tech.workers.dev','origin-feed-api.indigo-dm.ru'].indexOf(url.hostname)>=0) return root.origin+url.pathname+url.search;
+    } catch (_) {}
+    return value;
+  }
+  function imagePreview(value,alt) {
+    var wrap=document.createElement('span');wrap.className='yandex-image-preview';
+    var img=document.createElement('img');img.alt=alt;img.loading='lazy';img.decoding='async';
+    var retry=document.createElement('span');retry.className='yandex-image-retry hidden';retry.textContent='Не удалось загрузить. Повторить';retry.setAttribute('role','button');retry.tabIndex=0;
+    var attempts=0, timer=null, source=previewUrl(value);
+    function reload() {
+      if(!wrap.isConnected)return;
+      retry.classList.add('hidden');img.classList.remove('hidden');
+      img.src=source+(source.indexOf('?')>=0?'&':'?')+'feed_studio_image_retry='+Date.now()+'-'+(++attempts);
+    }
+    img.addEventListener('load',function () {if(timer)clearTimeout(timer);retry.classList.add('hidden');});
+    img.addEventListener('error',function () {
+      if(timer)clearTimeout(timer);
+      if(attempts<2){timer=setTimeout(reload,attempts?900:350);return;}
+      img.classList.add('hidden');retry.classList.remove('hidden');
+    });
+    function manual(event){event.preventDefault();event.stopPropagation();attempts=0;reload();}
+    retry.addEventListener('click',manual);retry.addEventListener('keydown',function (event) {if(event.key==='Enter'||event.key===' ')manual(event);});
+    img.src=source;wrap.append(img,retry);return wrap;
+  }
   function renderConditions(inventory) {
     var root=$('yandex-conditions');root.replaceChildren();
     var fields = Object.keys(names);
@@ -32,16 +69,16 @@
       if(useSelect)input.appendChild(option('','Выберите значение'));
       if(useSelect && rule.value && !values.has(rule.value))input.appendChild(option(rule.value,'Сохранённое значение (сейчас отсутствует)'));
       values.forEach(function (label,value) {(useSelect?input:list).appendChild(option(value,label));});input.value=rule.value;
-      field.addEventListener('change',function () {rule.field=field.value;rule.value='';renderConditions(inventory);page=0;renderLots();});
-      op.addEventListener('change',function () {rule.op=op.value;renderConditions(inventory);page=0;renderLots();});
-      input.addEventListener(useSelect?'change':'input',function () {rule.value=input.value;page=0;renderLots();});
-      var remove=document.createElement('button');remove.type='button';remove.className='button button-secondary';remove.textContent='Убрать';remove.addEventListener('click',function () {draft.conditions.splice(index,1);renderConditions(inventory);page=0;renderLots();});
+      field.addEventListener('change',function () {rule.field=field.value;rule.value='';renderConditions(inventory);page=0;changed();});
+      op.addEventListener('change',function () {rule.op=op.value;renderConditions(inventory);page=0;changed();});
+      input.addEventListener(useSelect?'change':'input',function () {rule.value=input.value;page=0;changed();});
+      var remove=document.createElement('button');remove.type='button';remove.className='button button-secondary';remove.textContent='Убрать';remove.addEventListener('click',function () {draft.conditions.splice(index,1);renderConditions(inventory);page=0;changed();});
       row.append(field,op,input,list,remove);root.appendChild(row);
     });
   }
-  function closeGallery(lotId) {
+  function closeGallery(lotId,save) {
     if($('yandex-image-picker').open)$('yandex-image-picker').close();
-    active='';renderLots();
+    active='';if(save)changed();else renderLots();
     var tile=Array.from($('yandex-lots').children).find(function (node) {return node.dataset.yandexLot===lotId;});
     if(tile){tile.focus({preventScroll:true});tile.scrollIntoView({block:'center',inline:'nearest'});}
   }
@@ -53,14 +90,14 @@
     var title=document.createElement('h3');title.id='yandex-image-picker-title';title.textContent='Выбор изображения · '+(record.fields.ApartmentNumber?'кв. '+record.fields.ApartmentNumber+' · ':'')+'ID '+record.id;heading.appendChild(title);
     var close=document.createElement('button');close.type='button';close.className='button button-secondary';close.textContent='Закрыть выбор изображений';close.addEventListener('click',function () {closeGallery(record.id);});heading.appendChild(close);
     var note=document.createElement('p');note.textContent='Выберите одну картинку для этой квартиры. После выбора окно закроется, и новая картинка появится в карточке лота.';root.appendChild(note);
-    var reset=document.createElement('button');reset.type='button';reset.className='button button-secondary';reset.textContent='Использовать первое изображение автоматически';reset.addEventListener('click',function () {delete draft.images[record.id];closeGallery(record.id);});root.appendChild(reset);
+    var reset=document.createElement('button');reset.type='button';reset.className='button button-secondary';reset.textContent='Использовать первое изображение автоматически';reset.addEventListener('click',function () {delete draft.images[record.id];closeGallery(record.id,true);});root.appendChild(reset);
     var gallery=document.createElement('div');gallery.className='yandex-image-options';root.appendChild(gallery);
     var selected;try {selected=api.selectedImage(record,settings());} catch (_) {}
     record.gallery.forEach(function (image,index) {
       var button=document.createElement('button');button.type='button';button.className='yandex-image-choice'+(selected && selected.url===image.url?' selected':'');button.setAttribute('aria-pressed',String(Boolean(selected && selected.url===image.url)));
-      var img=document.createElement('img');img.src=image.url;img.alt='Изображение '+(index+1);img.loading='lazy';
+      var img=imagePreview(image.url,'Изображение '+(index+1));
       var label=document.createElement('span');label.textContent='Изображение '+(index+1)+(image.id==='brand-card'?' · брендированная карточка':'');button.append(img,label);
-      button.addEventListener('click',function () {draft.images[record.id]={id:image.id,url:image.url};closeGallery(record.id);});gallery.appendChild(button);
+      button.addEventListener('click',function () {draft.images[record.id]={id:image.id,url:image.url};closeGallery(record.id,true);});gallery.appendChild(button);
     });
     if(!picker.open){picker.showModal();picker.scrollTop=0;close.focus({preventScroll:true});}
   }
@@ -68,7 +105,7 @@
     var root=$('yandex-lots');root.replaceChildren();$('yandex-image-gallery').replaceChildren();
     $('yandex-exact-count').textContent=draft.include_ids.length?'Точный выбор: '+draft.include_ids.length+' квартир':'Без ограничения по ID';
     $('yandex-clear-selection').disabled=!draft.include_ids.length;
-    if (!snapshot) {$('yandex-selection-count').textContent='Загрузите опубликованную выборку для проверки условий и выбора изображений.';return;}
+    if (!snapshot) {$('yandex-selection-count').textContent=loading?'Загружаем опубликованные лоты…':'Не удалось загрузить лоты. Нажмите «Обновить выборку».';return;}
     var selected;
     try {selected=eligible();} catch (error) {$('yandex-selection-count').textContent=error.message;return;}
     var query=$('yandex-lot-search').value.trim().toLowerCase();
@@ -79,7 +116,7 @@
     visible.slice(page*20,page*20+20).forEach(function (record) {
       var button=document.createElement('button');button.type='button';button.className='yandex-lot-tile'+(active===record.id?' selected':'');button.dataset.yandexLot=record.id;
       var image, error='';try {image=api.selectedImage(record,settings());} catch (e) {error=e.message;}
-      if (image) {var img=document.createElement('img');img.src=image.url;img.alt='';img.loading='lazy';button.appendChild(img);}
+      if (image) button.appendChild(imagePreview(image.url,''));
       var label=document.createElement('span');label.textContent=(record.fields.ApartmentNumber?'Кв. '+record.fields.ApartmentNumber+' · ':'')+'ID '+record.id+' · '+(record.fields.Rooms || 'Студия')+' комн. · '+(record.fields.Square || '—')+' м²'+(draft.images[record.id]?' · свой выбор':' · первое изображение')+(error?' · Требуется выбрать изображение':'');button.appendChild(label);
       button.addEventListener('click',function () {active=record.id;renderLots();});root.appendChild(button);
     });
@@ -89,22 +126,23 @@
     if (loading) return false;
     var current=++sequence;loading=true;$('yandex-preview-selection').disabled=true;
     try {var data=await load();if(current!==sequence)return false;snapshot=data;inventory=data.inventory;all=api.records(data.xml,data.inventory);renderConditions(inventory);page=0;renderLots();return true;}
-    catch(error) {if(current===sequence)report(error);return false;}
+    catch(error) {if(current===sequence){loading=false;renderLots();report(error);}return false;}
     finally {if(current===sequence){loading=false;$('yandex-preview-selection').disabled=false;}}
   }
   var inventory;
-  function open(value,items,loader,openChessboard) {
-    ++sequence;loading=false;snapshot=null;all=[];page=0;active='';draft=api.normalizeSettings(value);inventory=items;load=loader;chessboard=openChessboard;
-    $('yandex-lot-search').value='';$('yandex-preview-selection').disabled=false;renderConditions(inventory);renderLots();
+  function open(value,items,loader,openChessboard,saveSelection) {
+    ++sequence;loading=false;snapshot=null;all=[];page=0;active='';draft=api.normalizeSettings(value);inventory=items;load=loader;chessboard=openChessboard;persist=saveSelection;
+    $('yandex-draft-status').textContent='Последняя выборка восстановлена. Изменения сохраняются автоматически.';
+    $('yandex-lot-search').value='';$('yandex-preview-selection').disabled=false;renderConditions(inventory);refresh();renderLots();
   }
-  $('yandex-add-condition').addEventListener('click',function () {draft.conditions.push({field:'Rooms',op:'eq',value:''});renderConditions(inventory);});
+  $('yandex-add-condition').addEventListener('click',function () {draft.conditions.push({field:'Rooms',op:'eq',value:''});renderConditions(inventory);changed();});
   $('yandex-preview-selection').addEventListener('click',refresh);
   $('yandex-lot-search').addEventListener('input',function () {page=0;renderLots();});
   $('yandex-page-prev').addEventListener('click',function () {page--;renderLots();});$('yandex-page-next').addEventListener('click',function () {page++;renderLots();});
-  $('yandex-clear-selection').addEventListener('click',function () {draft.include_ids=[];page=0;renderLots();});
+  $('yandex-clear-selection').addEventListener('click',function () {draft.include_ids=[];page=0;changed();});
   $('yandex-open-chessboard').addEventListener('click',async function () {try {settings();if(!snapshot && !(await refresh()))return;chessboard();}catch(error){report(error);}});
   $('yandex-image-picker').addEventListener('keydown',function (event) {if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeGallery(active);}});
   $('yandex-image-picker').addEventListener('cancel',function (event) {event.preventDefault();closeGallery(active);});
   $('yandex-image-picker').addEventListener('click',function (event) {var rect=this.getBoundingClientRect();if(event.target===this && (event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom))closeGallery(active);});
-  window.FEED_STUDIO_YANDEX_EDITOR={open:open,settings:settings,candidates:function () {return eligible(true).map(function (r) {return Object.assign({},r.item || {},{id:r.id,rooms:r.fields.Rooms,area:r.fields.Square,floor:r.fields.Floor,source_values:r.fields});});},selectedIds:function () {return draft.include_ids.slice();},applyIds:function (ids) {draft.include_ids=ids;page=0;renderLots();}};
+  window.FEED_STUDIO_YANDEX_EDITOR={open:open,settings:settings,candidates:function () {return eligible(true).map(function (r) {return Object.assign({},r.item || {},{id:r.id,rooms:r.fields.Rooms,area:r.fields.Square,floor:r.fields.Floor,source_values:r.fields});});},selectedIds:function () {return draft.include_ids.slice();},applyIds:function (ids) {draft.include_ids=ids;page=0;changed();}};
 }());

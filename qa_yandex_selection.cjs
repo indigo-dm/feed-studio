@@ -7,22 +7,32 @@ source=source.slice(0,source.indexOf("  await page.goto('http://localhost/#asset
 source=source.replace('  const errors = [];',"  await page.route('**/*',route=>route.abort('blockedbyclient'));\n  const errors = [];");
 source+=String.raw`
   const check=(value,message)=>{if(!value)throw new Error(message);};
-  let saved=null,saves=0;
+  let saved=null,saves=0,selectionDraft=null,draftUpdatedAt='';
   let inventory={items:[
     {id:'001',rooms:'2',area:'60',floor:'3',house_id:'h1',house:'Дом 1',plan_id:'plan-a',source_tags:['Rooms','Floor','Price','Square'],source_values:{ApartmentNumber:'12'},feed_images:[{id:'brand-card',url:'https://assets.example.test/brand-001.png'},{id:'photo-a',url:'https://assets.example.test/photo-001.jpg'}]},
     {id:'002',rooms:'1',area:'40',floor:'8',house_id:'h1',house:'Дом 1',plan_id:'plan-b',source_tags:['Rooms','Floor','Price','Square'],source_values:{ApartmentNumber:'24'},feed_images:[{id:'brand-card',url:'https://assets.example.test/brand-002.png'}]},
     {id:'003',rooms:'2',area:'60',floor:'7',house_id:'h1',house:'Дом 1',plan_id:'plan-a',source_tags:['Rooms','Floor','Price','Square'],source_values:{ApartmentNumber:'30'},feed_images:[{id:'brand-card',url:'https://assets.example.test/brand-003.png'}]}
   ]};
+  const previewUrl='https://feed-api.indigo-dm.ru/media/projects/novyy-gorizont/images/001/v1.png';
+  inventory.items[0].feed_images[0].url='https://indigo-feed-studio-gateway.pages.dev/media/projects/novyy-gorizont/images/001/v1.png';
+  let previewRequests=0,directPreviewRequests=0,failAllPreviews=false;
+  await page.route(previewUrl+'*',route=>{
+    previewRequests++;
+    return route.fulfill({status:200,contentType:'image/png',body:previewRequests===1||failAllPreviews?Buffer.from('invalid-image'):Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mNkYGD4z8DAwMDAxAADAAwBAQDJxQ8AAAAASUVORK5CYII=','base64')});
+  });
+  await page.route(inventory.items[0].feed_images[0].url+'*',route=>{directPreviewRequests++;return route.abort();});
   inventory.items[0].feed_images.push(...Array.from({length:33},(_,i)=>({id:'extra-'+i,url:'https://assets.example.test/extra-'+i+'.jpg'})));
   let exportXml='<Ads>'+inventory.items.map(item=>'<Ad><Id>'+item.id+'</Id><Rooms>'+item.rooms+'</Rooms><Square>'+item.area+'</Square><Floor>'+item.floor+'</Floor><Price>12000000</Price><ApartmentNumber>'+item.source_values.ApartmentNumber+'</ApartmentNumber><Description>Final published description</Description><Images>'+item.feed_images.map(image=>'<Image url="'+image.url+'"/>').join('')+'</Images></Ad>').join('')+'</Ads>';
-  const dataHeaders={'Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'ETag','ETag':'"snapshot"'};
+  const dataHeaders={'Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'ETag','ETag':'W/"snapshot"'};
   await page.route('https://feed-api.indigo-dm.ru/data/projects/novyy-gorizont/inventory.json*',route=>route.fulfill({status:200,contentType:'application/json',headers:dataHeaders,body:JSON.stringify(inventory)}));
   await page.route('https://feed-api.indigo-dm.ru/data/projects/novyy-gorizont/avito.xml',route=>route.fulfill({status:200,contentType:'application/xml',headers:dataHeaders,body:exportXml}));
-  await page.route('https://feed-api.indigo-dm.ru/yandex-feed*',async route=>{
+  await page.route('https://feed-api.indigo-dm.ru/yandex-feed**',async route=>{
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Authorization, Content-Type'}});
-    if(route.request().method()==='GET')return route.fulfill({status:200,contentType:'application/json',headers:dataHeaders,body:JSON.stringify(saved || {project:'novyy-gorizont',configured:false})});
+    if(route.request().url().includes('/yandex-feed/settings')){selectionDraft=route.request().postDataJSON().settings;draftUpdatedAt=new Date().toISOString();return route.fulfill({status:200,contentType:'application/json',headers:dataHeaders,body:JSON.stringify({settings:selectionDraft,updated_at:draftUpdatedAt})});}
+    if(route.request().method()==='GET')return route.fulfill({status:200,contentType:'application/json',headers:dataHeaders,body:JSON.stringify({...saved || {project:'novyy-gorizont',configured:false},...selectionDraft&&(!saved||draftUpdatedAt>saved.generated_at)?{draft_settings:selectionDraft,draft_updated_at:draftUpdatedAt}:{}})});
     const form=await new Response(route.request().postDataBuffer(),{headers:{'Content-Type':route.request().headers()['content-type']}}).formData();
     check(form.get('inventory_etag')==='"snapshot"','Inventory version missing');
+    check(form.get('source_etag')==='"snapshot"','Compressed XML version not normalized');
     saved={project:'novyy-gorizont',configured:true,url_template:form.get('url_template'),settings:JSON.parse(form.get('settings')),offers:Number(form.get('offers')),generated_at:new Date().toISOString(),source_fresh:true,url:'https://feed-api.indigo-dm.ru/data/projects/novyy-gorizont/yandex.csv'};saves++;
     return route.fulfill({status:201,contentType:'application/json',headers:dataHeaders,body:JSON.stringify(saved)});
   });
@@ -30,8 +40,10 @@ source+=String.raw`
   await page.locator('#open-yandex-export').click();
   await page.locator('#yandex-export-modal').waitFor({state:'visible'});
   await page.locator('#yandex-export-url').fill('https://example.test/flat/{id}');
-  await page.locator('#yandex-preview-selection').click();
   await page.waitForFunction(()=>document.querySelector('#yandex-selection-count').textContent.includes('Подходят: 3 из 3'));
+  await page.locator('[data-yandex-lot="001"]').scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>document.querySelector('[data-yandex-lot="001"] img').naturalWidth>0);
+  check(previewRequests>=2&&directPreviewRequests===0,'Preview did not use proxy and retry');
   await page.locator('#yandex-add-condition').click();
   await page.getByLabel('Значение условия',{exact:true}).fill('2');
   check((await page.locator('#yandex-selection-count').innerText()).includes('Подходят: 2 из 3'),'Room filter incorrect');
@@ -39,6 +51,15 @@ source+=String.raw`
   await page.getByLabel('Параметр условия',{exact:true}).nth(1).selectOption('plan_id');
   await page.getByLabel('Значение условия',{exact:true}).nth(1).selectOption('plan-a');
   check((await page.locator('#yandex-selection-count').innerText()).includes('Подходят: 2 из 3'),'Plan filter incorrect');
+  await page.waitForFunction(()=>document.querySelector('#yandex-draft-status').textContent.includes('Настройки выборки сохранены.'),{},{timeout:5000}).catch(async()=>{throw new Error('Draft save failed: '+await page.locator('#yandex-draft-status').innerText()+'; server='+JSON.stringify(selectionDraft)+'; errors='+JSON.stringify(errors));});
+  check(selectionDraft.conditions.length===2&&saves===0,'Selection not saved before generating feed');
+  await page.evaluate(()=>localStorage.removeItem('feedStudioYandexSelection:novyy-gorizont'));
+  await page.locator('#close-yandex-export').click();
+  await page.locator('#open-yandex-export').click();
+  await page.locator('#yandex-export-modal').waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.querySelector('#yandex-selection-count').textContent.includes('Подходят: 2 из 3'));
+  check(await page.getByLabel('Значение условия',{exact:true}).first().inputValue()==='2','Unsaved-to-CSV selection not restored');
+  await page.locator('#yandex-export-url').fill('https://example.test/flat/{id}');
   await page.locator('#yandex-open-chessboard').click();
   check(await page.locator('#chessboard-modal').isVisible(),'Chessboard not opened');
   check(await page.locator('[data-chessboard-id]').count()===2,'Chessboard ignores conditions');
@@ -68,7 +89,7 @@ source+=String.raw`
   check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('src')==='https://assets.example.test/photo-001.jpg','Closing gallery changed image');
   await page.locator('[data-yandex-lot="001"]').click();
   await page.getByRole('button',{name:'Использовать первое изображение автоматически',exact:true}).click();
-  check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('src')==='https://assets.example.test/brand-001.png','Reset does not close gallery and refresh tile');
+  check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('src')===previewUrl,'Reset does not close gallery and refresh tile');
   await page.locator('[data-yandex-lot="001"]').click();
   await page.locator('.yandex-image-choice').nth(1).click();
   await page.screenshot({path:path.join(frontend,'../../.tmp/yandex-selection-desktop.png')});
@@ -84,7 +105,6 @@ source+=String.raw`
   await page.locator('#open-yandex-export').click();
   await page.locator('#yandex-export-modal').waitFor({state:'visible'});
   check(await page.getByLabel('Значение условия',{exact:true}).nth(1).inputValue()==='plan-a','Saved conditions not restored');
-  await page.locator('#yandex-preview-selection').click();
   await page.waitForFunction(()=>document.querySelector('#yandex-selection-count').textContent.includes('Подходят: 1 из 3'));
   await page.locator('[data-yandex-lot="001"]').click();
   check(await page.locator('.yandex-image-choice').nth(1).getAttribute('aria-pressed')==='true','Saved image not restored');
@@ -104,7 +124,17 @@ source+=String.raw`
   check(pickerGeometry.width<=390&&pickerGeometry.height<=844&&pickerGeometry.scroll<=pickerGeometry.client+1,'Mobile image picker overflows viewport');
   await page.screenshot({path:path.join(frontend,'../../.tmp/yandex-image-picker-mobile.png')});
   await page.locator('.yandex-image-choice').first().click();
-  check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('src')==='https://assets.example.test/brand-001.png','Mobile gallery does not close or refresh tile');
+  check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('src')===previewUrl,'Mobile gallery does not close or refresh tile');
+  failAllPreviews=true;
+  await page.locator('[data-yandex-lot="001"]').click();
+  await page.locator('.yandex-image-choice').first().locator('img').evaluate(img=>{img.src+='?force_failure=1';});
+  const failedRetry=page.locator('.yandex-image-choice').first().locator('.yandex-image-retry');
+  await failedRetry.waitFor({state:'visible'});
+  failAllPreviews=false;
+  await failedRetry.click();
+  await page.waitForFunction(()=>{const img=document.querySelector('.yandex-image-choice img');return img.complete&&img.naturalWidth>0&&!img.classList.contains('hidden');});
+  check(await page.locator('#yandex-image-picker').isVisible(),'Retry accidentally selected an image');
+  await page.getByRole('button',{name:'Закрыть выбор изображений',exact:true}).click();
   await page.locator('.yandex-export-modal').evaluate(el=>{el.scrollTop=0;});
   await page.screenshot({path:path.join(frontend,'../../.tmp/yandex-selection-mobile.png')});
   const geometry=await page.locator('.yandex-export-modal').evaluate(el=>({width:el.getBoundingClientRect().width,scroll:el.scrollWidth,client:el.clientWidth}));

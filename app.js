@@ -7,6 +7,7 @@
   var yandexStatusSequence = 0;
   var yandexExportSaving = false;
   var yandexExportOpening = false;
+  var yandexSelectionQueues = {};
   var REPOSITORY = String(RUNTIME.repository || 'indigo-dm/novyy-gorizont-feed');
   var DATA_ROOT = String(RUNTIME.dataRoot || '').replace(/\/$/, '');
   var SERVICE_ROOT = String(RUNTIME.serviceRoot || (DATA_ROOT ? DATA_ROOT.replace(/\/data$/, '') : '')).replace(/\/$/, '');
@@ -1596,9 +1597,12 @@
     renderYandexUrlSuggestion();
     $('#yandex-export-status').textContent = '';
     $('#yandex-export-issues').replaceChildren();
-    window.FEED_STUDIO_YANDEX_EDITOR.open(state.yandexFeedStatus && state.yandexFeedStatus.settings, state.inventory, loadYandexExportData, function () {
+    var status = state.yandexFeedStatus;
+    var selection = status.draft_settings || status.settings;
+    try {var localSelection=JSON.parse(localStorage.getItem('feedStudioYandexSelection:'+slug) || 'null');if(localSelection && localSelection.updated_at > (status.draft_updated_at || status.manual_at || status.generated_at || ''))selection=localSelection.settings;} catch (_) {}
+    window.FEED_STUDIO_YANDEX_EDITOR.open(selection, state.inventory, loadYandexExportData, function () {
       $('#yandex-export-modal').classList.add('hidden');openChessboard('yandex');
-    });
+    }, function (settings) {return saveYandexSelectionDraft(slug,settings);});
     $('#yandex-export-modal').classList.remove('hidden');
     $('#yandex-export-url').focus();
   }
@@ -1660,7 +1664,30 @@
     var project = state.project;
     var responses = await Promise.all(['avito.xml','inventory.json'].map(function (file) {return fetch(dataUrl(project.base) + '/' + file,{cache:'no-store',signal:signal});}));
     if (responses.some(function (response) {return !response.ok;})) throw new Error('Не удалось получить опубликованный фид или каталог: HTTP ' + responses.find(function (r) {return !r.ok;}).status + '. Повторите запрос.');
-    return {xml:await responses[0].text(),inventory:await responses[1].json(),sourceEtag:responses[0].headers.get('ETag') || '',inventoryEtag:responses[1].headers.get('ETag') || ''};
+    function sourceVersion(response) {return String(response.headers.get('ETag') || '').trim().replace(/^W\/(?=")/, '');}
+    return {xml:await responses[0].text(),inventory:await responses[1].json(),sourceEtag:sourceVersion(responses[0]),inventoryEtag:sourceVersion(responses[1])};
+  }
+
+  function saveYandexSelectionDraft(slug, settings) {
+    try {localStorage.setItem('feedStudioYandexSelection:'+slug,JSON.stringify({settings:settings,updated_at:new Date().toISOString()}));} catch (_) {}
+    var queue=yandexSelectionQueues[slug] || (yandexSelectionQueues[slug]={pending:null,running:false,timer:null});
+    return new Promise(function (resolve,reject) {
+      var waiters=queue.pending ? queue.pending.waiters : [];
+      waiters.push({resolve:resolve,reject:reject});queue.pending={settings:settings,waiters:waiters};
+      if(queue.timer)clearTimeout(queue.timer);
+      queue.timer=setTimeout(flush,600);
+      async function flush() {
+        if(queue.running || !queue.pending)return;
+        var job=queue.pending;queue.pending=null;queue.running=true;
+        try {
+          var credential=window.FEED_STUDIO_CREDENTIAL && window.FEED_STUDIO_CREDENTIAL.get ? window.FEED_STUDIO_CREDENTIAL.get() : '';
+          var response=await fetch(serviceEndpoint('/yandex-feed/settings'),{method:'POST',headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json'},body:JSON.stringify({project:slug,settings:job.settings})});
+          var result=await response.json();if(!response.ok)throw new Error(result.error || 'Не удалось сохранить выборку.');
+          job.waiters.forEach(function (waiter) {waiter.resolve(result);});
+        } catch(error) {job.waiters.forEach(function (waiter) {waiter.reject(error);});}
+        finally {queue.running=false;if(queue.pending)flush();}
+      }
+    });
   }
 
   async function downloadYandexFeed(event) {
