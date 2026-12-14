@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var FIELDS = ['ID', 'URL', 'Image', 'Title', 'Description', 'Price', 'Currency'];
+  var FIELDS = ['ID', 'URL', 'Image', 'Title', 'Description', 'Price', 'Currency', 'Rooms', 'Floor', 'Square'];
   var TOKENS = ['id', 'house_id', 'apartment_number'];
 
   function normalizeSettings(value) {
@@ -138,7 +138,7 @@
       var title = ['0', 'Студия'].indexOf(rooms) >= 0 ? 'Квартира-студия' : rooms ? rooms + '-комнатная квартира' : 'Квартира';
       var area = text(ad, 'Square').replace('.', ',');
       title = text(ad, 'Title') || title + (area ? ', ' + area + ' м²' : '') + ' — ' + options.projectName;
-      rows.push([id, new URL(url).href, image, title, plainText(text(ad, 'Description')), price, price ? 'RUB' : '']);
+      rows.push([id, new URL(url).href, image, title, plainText(text(ad, 'Description')), price, price ? 'RUB' : '', rooms, text(ad, 'Floor'), text(ad, 'Square').replace(',', '.')]);
     });
     if (issues.length) {
       var error = new Error('Не удалось сформировать фид: проверьте ' + issues.length + ' предложений.');

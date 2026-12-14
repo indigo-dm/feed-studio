@@ -19,7 +19,7 @@ const { chromium } = require('playwright');
         const documentXml = new DOMParser().parseFromString('<Ads/>','application/xml');
         ids.forEach(id => {
           const ad = documentXml.createElement('Ad');
-          const values = {Id:id,Rooms:'Студия',Square:'42.22',Price:'12500000.50',NewDevelopmentId:'77',ApartmentNumber:'12/3',Description:'<p>Текст, "кавычки" &amp; символы</p><p>Новая строка<br>с описанием</p><script>hidden</script>'};
+          const values = {Id:id,Rooms:'Студия',Square:'42.22',Floor:'12',Price:'12500000.50',NewDevelopmentId:'77',ApartmentNumber:'12/3',Description:'<p>Текст, "кавычки" &amp; символы</p><p>Новая строка<br>с описанием</p><script>hidden</script>'};
           Object.entries(values).forEach(([name,value]) => {const node=documentXml.createElement(name);node.textContent=value;ad.appendChild(node);});
           const images = documentXml.createElement('Images');
           ['https://example.test/branded.png','https://example.test/source.jpg'].forEach(url=>{const image=documentXml.createElement('Image');image.setAttribute('url',url);images.appendChild(image);});
@@ -45,7 +45,7 @@ const { chromium } = require('playwright');
       return {checks, csv:result.csv, largeCsv:large.csv};
     });
     const parsed = spawnSync(process.env.PYTHON || 'python',['-c',
-      'import sys,json,csv,io;d=json.load(sys.stdin);r=list(csv.DictReader(io.StringIO(d["csv"])));assert list(r[0])==["ID","URL","Image","Title","Description","Price","Currency"];assert r[0]["ID"]=="00123";assert r[0]["URL"]=="https://example.test/flats/00123?house=77&number=12%2F3";assert r[0]["Image"]=="https://example.test/branded.png";assert r[0]["Description"]=="Текст, "+chr(34)+"кавычки"+chr(34)+" & символы"+chr(10)+"Новая строка"+chr(10)+"с описанием";assert r[0]["Price"]=="12500000.50" and r[0]["Currency"]=="RUB";large=list(csv.DictReader(io.StringIO(d["largeCsv"])));assert [x["ID"] for x in large]==[str(i) for i in range(1000)];print("CSV parsed independently: 1000 lots")'
+      'import sys,json,csv,io;d=json.load(sys.stdin);r=list(csv.DictReader(io.StringIO(d["csv"])));assert list(r[0])==["ID","URL","Image","Title","Description","Price","Currency","Rooms","Floor","Square"];assert r[0]["ID"]=="00123";assert r[0]["URL"]=="https://example.test/flats/00123?house=77&number=12%2F3";assert r[0]["Image"]=="https://example.test/branded.png";assert r[0]["Description"]=="Текст, "+chr(34)+"кавычки"+chr(34)+" & символы"+chr(10)+"Новая строка"+chr(10)+"с описанием";assert r[0]["Price"]=="12500000.50" and r[0]["Currency"]=="RUB";assert r[0]["Rooms"]=="Студия" and r[0]["Floor"]=="12" and r[0]["Square"]=="42.22";large=list(csv.DictReader(io.StringIO(d["largeCsv"])));assert [x["ID"] for x in large]==[str(i) for i in range(1000)];print("CSV parsed independently: 1000 lots")'
     ],{input:JSON.stringify(report),encoding:'utf8'});
     assert.equal(parsed.status,0,parsed.stderr);
     console.log(JSON.stringify({ok:true,browser_checks:report.checks,standard_csv_parser:true,lots:1000}));
