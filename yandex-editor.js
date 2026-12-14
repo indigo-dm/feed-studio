@@ -26,25 +26,84 @@
     } catch (_) {}
     return value;
   }
-  function imagePreview(value,alt) {
-    var wrap=document.createElement('span');wrap.className='yandex-image-preview';
-    var img=document.createElement('img');img.alt=alt;img.loading='lazy';img.decoding='async';
-    var retry=document.createElement('span');retry.className='yandex-image-retry hidden';retry.textContent='Не удалось загрузить. Повторить';retry.setAttribute('role','button');retry.tabIndex=0;
-    var attempts=0, timer=null, source=previewUrl(value);
-    function reload() {
-      if(!wrap.isConnected)return;
-      retry.classList.add('hidden');img.classList.remove('hidden');
-      img.src=source+(source.indexOf('?')>=0?'&':'?')+'feed_studio_image_retry='+Date.now()+'-'+(++attempts);
+  var imageQueue=[], activeImageLoads=0;
+  var imageObserver=null,observedImages=new Map();
+  function deferImage(wrap,start) {
+    observedImages.forEach(function (_,node) {if(!node.isConnected){imageObserver.unobserve(node);observedImages.delete(node);}});
+    if(!window.IntersectionObserver){setTimeout(start,0);return;}
+    if(!imageObserver)imageObserver=new IntersectionObserver(function (entries) {entries.forEach(function (entry) {if(entry.isIntersecting){var task=observedImages.get(entry.target);imageObserver.unobserve(entry.target);observedImages.delete(entry.target);if(task)task();}});});
+    observedImages.set(wrap,start);imageObserver.observe(wrap);
+  }
+  function queueImage(task) {
+    imageQueue.push(task);
+    function drain() {while(activeImageLoads<4 && imageQueue.length){activeImageLoads++;Promise.resolve().then(imageQueue.shift()).catch(function () {}).finally(function () {activeImageLoads--;drain();});}}
+    drain();
+  }
+  function completeImage(bytes) {
+    if(bytes.length>=8 && bytes[0]===137 && bytes[1]===80 && bytes[2]===78 && bytes[3]===71) {
+      var end=[0,0,0,0,73,69,78,68,174,66,96,130];
+      return bytes.length>=20 && end.every(function (value,index) {return bytes[bytes.length-12+index]===value;});
     }
-    img.addEventListener('load',function () {if(timer)clearTimeout(timer);retry.classList.add('hidden');});
-    img.addEventListener('error',function () {
+    if(bytes.length>=12 && String.fromCharCode.apply(null,bytes.slice(0,4))==='RIFF' && String.fromCharCode.apply(null,bytes.slice(8,12))==='WEBP')return new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(4,true)+8===bytes.length;
+    if(bytes.length>=2 && bytes[0]===255 && bytes[1]===216)return bytes.length>=4 && bytes[bytes.length-2]===255 && bytes[bytes.length-1]===217;
+    return bytes.length>0;
+  }
+  function recordPreview(record,image) {
+    if(image.id==='brand-card' && record.item && (record.item.thumbnail || record.item.image)) {
+      var url=record.item.thumbnail || record.item.image;
+      return url+(url.indexOf('?')>=0?'&':'?')+'v='+encodeURIComponent(record.item.card_version || snapshot.sourceEtag || 'current');
+    }
+    return image.url;
+  }
+  function imagePreview(value,alt,fallback) {
+    var wrap=document.createElement('span');wrap.className='yandex-image-preview';
+    var img=document.createElement('img');img.alt=alt;img.decoding='async';img.classList.add('hidden');
+    var pending=document.createElement('span');pending.className='yandex-image-pending';pending.textContent='Загрузка…';
+    var retry=document.createElement('span');retry.className='yandex-image-retry hidden';retry.textContent='Не удалось загрузить. Повторить';retry.setAttribute('role','button');retry.tabIndex=0;
+    var attempts=0, timer=null, source=previewUrl(value), backup=previewUrl(fallback || value), generation=0;
+    var service=new URL((window.FEED_STUDIO_RUNTIME || {}).serviceRoot || 'https://feed-api.indigo-dm.ru');
+    var managed;try {managed=new URL(source).origin===service.origin && new URL(source).pathname.indexOf('/media/')===0;}catch(_){managed=false;}
+    img.dataset.previewSrc=source;
+    function failed(current) {
+      if(current!==generation)return;
+      img.classList.add('hidden');
+      if(attempts<2){timer=setTimeout(function () {attempts++;start();},attempts?900:350);return;}
+      if(backup!==source){source=backup;attempts=0;img.dataset.previewSrc=source;start();return;}
+      pending.classList.add('hidden');retry.classList.remove('hidden');wrap.dataset.state='failed';
+    }
+    function start() {
       if(timer)clearTimeout(timer);
-      if(attempts<2){timer=setTimeout(reload,attempts?900:350);return;}
-      img.classList.add('hidden');retry.classList.remove('hidden');
-    });
-    function manual(event){event.preventDefault();event.stopPropagation();attempts=0;reload();}
+      var current=++generation;
+      queueImage(async function () {
+        if(!wrap.isConnected || current!==generation)return;
+        wrap.dataset.state='loading';retry.classList.add('hidden');pending.classList.remove('hidden');img.classList.add('hidden');
+        var target=source+(attempts?(source.indexOf('?')>=0?'&':'?')+'feed_studio_image_retry='+Date.now()+'-'+attempts:'');
+        var controller=new AbortController(),blobUrl=null, timeout;
+        try {
+          var deadline=new Promise(function (_,reject) {timeout=setTimeout(function () {controller.abort();reject(new Error('image_timeout'));},10000);});
+          await Promise.race([deadline,(async function () {
+            if(managed){
+              var response=await fetch(target,{signal:controller.signal,cache:'no-store'});
+              if(!response.ok)throw new Error('image_http');
+              var bytes=new Uint8Array(await response.arrayBuffer());
+              if(!completeImage(bytes))throw new Error('image_incomplete');
+              if(current!==generation || !wrap.isConnected)return;
+              blobUrl=URL.createObjectURL(new Blob([bytes],{type:response.headers.get('Content-Type') || 'application/octet-stream'}));
+            }
+            img.src=blobUrl || target;
+            await img.decode();
+          })()]);
+          if(current!==generation || !wrap.isConnected)return;
+          img.classList.remove('hidden');pending.classList.add('hidden');wrap.dataset.state='ready';
+        }catch(_){failed(current);}
+        finally{clearTimeout(timeout);if(blobUrl)URL.revokeObjectURL(blobUrl);}
+      });
+    }
+    function manual(event){event.preventDefault();event.stopPropagation();attempts=0;start();}
     retry.addEventListener('click',manual);retry.addEventListener('keydown',function (event) {if(event.key==='Enter'||event.key===' ')manual(event);});
-    img.src=source;wrap.append(img,retry);return wrap;
+    wrap.append(img,pending,retry);
+    deferImage(wrap,start);
+    return wrap;
   }
   function renderConditions(inventory) {
     var root=$('yandex-conditions');root.replaceChildren();
@@ -95,7 +154,7 @@
     var selected;try {selected=api.selectedImage(record,settings());} catch (_) {}
     record.gallery.forEach(function (image,index) {
       var button=document.createElement('button');button.type='button';button.className='yandex-image-choice'+(selected && selected.url===image.url?' selected':'');button.setAttribute('aria-pressed',String(Boolean(selected && selected.url===image.url)));
-      var img=imagePreview(image.url,'Изображение '+(index+1));
+      var img=imagePreview(recordPreview(record,image),'Изображение '+(index+1),image.url);
       var label=document.createElement('span');label.textContent='Изображение '+(index+1)+(image.id==='brand-card'?' · брендированная карточка':'');button.append(img,label);
       button.addEventListener('click',function () {draft.images[record.id]={id:image.id,url:image.url};closeGallery(record.id,true);});gallery.appendChild(button);
     });
@@ -116,7 +175,7 @@
     visible.slice(page*20,page*20+20).forEach(function (record) {
       var button=document.createElement('button');button.type='button';button.className='yandex-lot-tile'+(active===record.id?' selected':'');button.dataset.yandexLot=record.id;
       var image, error='';try {image=api.selectedImage(record,settings());} catch (e) {error=e.message;}
-      if (image) button.appendChild(imagePreview(image.url,''));
+      if (image) button.appendChild(imagePreview(recordPreview(record,image),'',image.url));
       var label=document.createElement('span');label.textContent=(record.fields.ApartmentNumber?'Кв. '+record.fields.ApartmentNumber+' · ':'')+'ID '+record.id+' · '+(record.fields.Rooms || 'Студия')+' комн. · '+(record.fields.Square || '—')+' м²'+(draft.images[record.id]?' · свой выбор':' · первое изображение')+(error?' · Требуется выбрать изображение':'');button.appendChild(label);
       button.addEventListener('click',function () {active=record.id;renderLots();});root.appendChild(button);
     });

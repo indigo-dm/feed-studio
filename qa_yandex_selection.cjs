@@ -18,7 +18,7 @@ source+=String.raw`
   let previewRequests=0,directPreviewRequests=0,failAllPreviews=false;
   await page.route(previewUrl+'*',route=>{
     previewRequests++;
-    return route.fulfill({status:200,contentType:'image/png',body:previewRequests===1||failAllPreviews?Buffer.from('invalid-image'):Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mNkYGD4z8DAwMDAxAADAAwBAQDJxQ8AAAAASUVORK5CYII=','base64')});
+    return route.fulfill({status:200,contentType:'image/png',headers:{'Access-Control-Allow-Origin':'*'},body:previewRequests===1||failAllPreviews?Buffer.from('invalid-image'):Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mNkYGD4z8DAwMDAxAADAAwBAQDJxQ8AAAAASUVORK5CYII=','base64')});
   });
   await page.route(inventory.items[0].feed_images[0].url+'*',route=>{directPreviewRequests++;return route.abort();});
   inventory.items[0].feed_images.push(...Array.from({length:33},(_,i)=>({id:'extra-'+i,url:'https://assets.example.test/extra-'+i+'.jpg'})));
@@ -82,14 +82,14 @@ source+=String.raw`
   await page.locator('.yandex-image-choice').nth(1).click();
   check((await page.locator('#yandex-selection-count').innerText()).includes('Индивидуально выбрано изображений: 1'),'Individual image not selected');
   check(await page.locator('#yandex-image-gallery').textContent()==='','Gallery stays open after image selection');
-  check(await page.locator('[data-yandex-lot="001"] img').getAttribute('src')==='https://assets.example.test/photo-001.jpg','Lot does not display selected image');
+  check(await page.locator('[data-yandex-lot="001"] img').getAttribute('data-preview-src')==='https://assets.example.test/photo-001.jpg','Lot does not display selected image');
   check(await page.locator('[data-yandex-lot="001"]').evaluate(el=>el===document.activeElement),'Focus not returned to lot');
   await page.locator('[data-yandex-lot="001"]').click();
   await page.getByRole('button',{name:'Закрыть выбор изображений',exact:true}).click();
-  check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('src')==='https://assets.example.test/photo-001.jpg','Closing gallery changed image');
+  check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('data-preview-src')==='https://assets.example.test/photo-001.jpg','Closing gallery changed image');
   await page.locator('[data-yandex-lot="001"]').click();
   await page.getByRole('button',{name:'Использовать первое изображение автоматически',exact:true}).click();
-  check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('src')===previewUrl,'Reset does not close gallery and refresh tile');
+  check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('data-preview-src')===previewUrl,'Reset does not close gallery and refresh tile');
   await page.locator('[data-yandex-lot="001"]').click();
   await page.locator('.yandex-image-choice').nth(1).click();
   await page.screenshot({path:path.join(frontend,'../../.tmp/yandex-selection-desktop.png')});
@@ -124,10 +124,9 @@ source+=String.raw`
   check(pickerGeometry.width<=390&&pickerGeometry.height<=844&&pickerGeometry.scroll<=pickerGeometry.client+1,'Mobile image picker overflows viewport');
   await page.screenshot({path:path.join(frontend,'../../.tmp/yandex-image-picker-mobile.png')});
   await page.locator('.yandex-image-choice').first().click();
-  check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('src')===previewUrl,'Mobile gallery does not close or refresh tile');
+  check(await page.locator('#yandex-image-gallery').textContent()===''&&await page.locator('[data-yandex-lot="001"] img').getAttribute('data-preview-src')===previewUrl,'Mobile gallery does not close or refresh tile');
   failAllPreviews=true;
   await page.locator('[data-yandex-lot="001"]').click();
-  await page.locator('.yandex-image-choice').first().locator('img').evaluate(img=>{img.src+='?force_failure=1';});
   const failedRetry=page.locator('.yandex-image-choice').first().locator('.yandex-image-retry');
   await failedRetry.waitFor({state:'visible'});
   failAllPreviews=false;
