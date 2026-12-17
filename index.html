@@ -9,7 +9,7 @@
   <meta name="description" content="Feed Studio — управление брендированными фидами объектов недвижимости">
   <title>Feed Studio — управление фидами</title>
   <link rel="icon" href="assets/indigo-logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="app.css?v=20261217-realty-link">
+  <link rel="stylesheet" href="app.css?v=20261217-tabs">
 </head>
 <body class="access-locked">
   <section class="access-gate" id="access-gate" aria-labelledby="access-title">
@@ -132,16 +132,14 @@
           </div>
         </section>
 
-        <section class="view" id="view-platforms">
-          <article class="panel validation-panel">
-            <p class="eyebrow">Каналы выгрузки</p>
-            <div class="platform-list">
-              <button type="button" class="button button-secondary" id="platform-direct">Яндекс Директ · CSV</button>
-              <button type="button" class="button button-secondary" id="platform-realty">Яндекс Недвижимость · YRL</button>
-              <span>Циан · в планах</span><span>Домклик · в планах</span>
-            </div>
-          </article>
-          <article class="panel validation-panel" id="yandex-feed-panel">
+        <section class="view panel" id="view-platforms">
+          <div class="platform-tabs" role="tablist" aria-label="Каналы выгрузки">
+            <button type="button" role="tab" id="platform-direct" aria-controls="yandex-feed-panel" aria-selected="true">Яндекс Директ <span>CSV</span></button>
+            <button type="button" role="tab" id="platform-realty" aria-controls="realty-feed-panel" aria-selected="false" tabindex="-1">Яндекс Недвижимость <span>YRL</span></button>
+            <button type="button" role="tab" disabled aria-selected="false">Циан <span>В планах</span></button>
+            <button type="button" role="tab" disabled aria-selected="false">Домклик <span>В планах</span></button>
+          </div>
+          <article role="tabpanel" aria-labelledby="platform-direct" id="yandex-feed-panel">
             <div class="validation-heading">
               <div>
                 <p class="eyebrow">Выгрузка по ссылке · CSV</p>
@@ -155,7 +153,7 @@
             <div class="validation-summary" id="yandex-feed-public-status" role="status">Постоянная ссылка появится после первого ручного формирования.</div>
             <div class="hidden" id="yandex-feed-public"><a id="yandex-feed-public-link" target="_blank" rel="noopener"></a><button class="button button-secondary" id="copy-yandex-feed-link" type="button">Копировать ссылку</button></div>
           </article>
-          <article class="panel validation-panel">
+          <article role="tabpanel" aria-labelledby="platform-realty" id="realty-feed-panel" hidden>
             <div class="validation-heading">
               <div><p class="eyebrow">Выгрузка по ссылке · YRL</p><h2>Яндекс Недвижимость</h2>
                 <p>В файл попадут квартиры, описания и фотографии в порядке, который вы применили к фиду объекта. Акции сохранятся на брендированных карточках. Чтобы учесть черновик, сначала примените его к фиду. Скачивание не публикует объявления.</p>
@@ -649,10 +647,10 @@
   </div>
   <dialog class="modal" id="yandex-image-picker" aria-labelledby="yandex-image-picker-title"><div id="yandex-image-gallery"></div></dialog>
   <script src="yandex-feed.js?v=20261217-platforms" defer></script>
-  <script src="yandex-realty.js?v=20261217-realty-link" defer></script>
+  <script src="yandex-realty.js?v=20261217-tabs" defer></script>
   <script src="yandex-editor.js?v=20261214-yandex-image-integrity-1" defer></script>
   <script src="runtime-config.js?v=20261022-image-workflow-1" defer></script>
   <script src="access-config.js?v=20261022-image-workflow-1" defer></script>
-  <script src="access.js?v=20261217-platform-links" defer></script>
+  <script src="access.js?v=20261217-tabs" defer></script>
 </body>
 </html>

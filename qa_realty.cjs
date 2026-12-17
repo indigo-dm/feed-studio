@@ -39,6 +39,12 @@ async function test(page, browser, errors) {
   page.on('pageerror',e=>console.error(e.message));
   await page.goto('http://localhost/#platforms',{waitUntil:'networkidle'});
   const msg = page.locator('#yrl-message');
+  assert(await page.locator('#yandex-feed-panel').isVisible());
+  assert(await page.locator('#realty-feed-panel').isHidden());
+  assert.equal(await msg.textContent(),'');
+  await page.locator('#platform-direct').press('ArrowRight');
+  assert(await page.locator('#platform-realty:focus[aria-selected=true]').count());
+  assert(await page.locator('#yandex-feed-panel').isHidden());
   console.log(await msg.textContent(),errors.slice(0,2));
   assert.match(await msg.innerText(),/Орион/);
   await page.selectOption('#project-select','orion');
@@ -101,6 +107,11 @@ async function test(page, browser, errors) {
   assert(!data.includes('<rutube-video-review-url>'));
   const empty=page.locator('input[name=house]:placeholder-shown');
   await empty.fill('123456');
+  await page.click('#platform-direct');
+  assert(await page.locator('#yrl-form').isHidden());
+  assert(page.url().endsWith('#platforms'));
+  await page.click('#platform-realty');
+  assert.equal(await page.locator('input[name=house]').evaluateAll(nodes=>nodes.some(n=>n.value==='123456')),true);
   for(const stage of await page.locator('select[name=stage]').all())await stage.selectOption('unfinished');
   await page.click('#yrl-save');
   await page.click('[data-view=dashboard]');
@@ -128,6 +139,11 @@ async function test(page, browser, errors) {
   await page.click('#yrl-plan-first');
   assert(await checkGallery(xml,fs.readFileSync(await (await download()).path(),'utf8')));
   await page.setViewportSize({width:390,height:844});
+  await page.click('#platform-direct');
+  assert.equal(await page.locator('[role=tabpanel]:visible').count(),1);
+  if (output) await page.locator('#view-platforms').screenshot({path:output+'.mobile.png'});
+  await page.click('#platform-realty');
+  assert(await page.locator('#yrl-form').isVisible());
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   sourceXml=xml.replace(/<Id>\d+<\/Id>/,'<Id>unknown</Id>');
   await page.evaluate(()=>window.FeedRealty.open('orion','https://feed-api.indigo-dm.ru/data/projects/orion/avito.xml'));

@@ -12,10 +12,6 @@
   const message = byId('yrl-message');
   const report = byId('yrl-report');
   const errorBox = byId('yrl-error');
-  byId('platform-realty').onclick = event => {
-    event.preventDefault();
-    message.closest('article').scrollIntoView({block:'start'});
-  };
   let active;
 
   function characteristics(ad, f) {
@@ -310,7 +306,7 @@
       showStatus(session,status);
       byId('yrl-store').textContent = JSON.stringify(settings)===JSON.stringify(readSettings()) ?
         'Настройки применены к постоянной ссылке' : 'Есть изменения после формирования';
-      byId('yrl-public').scrollIntoView({block:'center'});
+      if (!byId('realty-feed-panel').hidden && form.closest('.view.active')) byId('yrl-public').scrollIntoView({block:'center'});
     } catch (error) {
       if (active !== session) return;
       errorBox.textContent = 'Файл не сформирован. ' + error.message;

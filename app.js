@@ -1544,6 +1544,20 @@
     $('#preview-lot').focus();
   }
 
+  var realtyLoaded = false;
+  function selectPlatform(selected) {
+    $$('.platform-tabs [role="tab"]:enabled').forEach(function (tab) {
+      var active = tab === selected;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+    });
+    if (selected.id === 'platform-realty' && !realtyLoaded) {
+      realtyLoaded = true;
+      window.FeedRealty.open(state.project.slug, dataUrl(state.project.base) + '/avito.xml');
+    }
+  }
+
   function navigate(view) {
     state.activeView = view;
     $$('.nav-item').forEach(function (button) {
@@ -1554,7 +1568,8 @@
     });
     var titles = { dashboard: 'Обзор', platforms: 'Площадки', lots: 'Квартиры', images: 'Изображения', parameters: 'Параметры', promotions: 'Акции', assets: 'Материалы', preview: 'Предпросмотр' };
     if (view === 'platforms') {
-      window.FeedRealty.open(state.project.slug, dataUrl(state.project.base) + '/avito.xml');
+      realtyLoaded = false;
+      selectPlatform($('.platform-tabs [aria-selected="true"]'));
     }
     $('#page-title').textContent = titles[view] || 'Управление фидом';
     window.location.hash = view;
@@ -5076,8 +5091,17 @@
     });
     $('#accept-yandex-url').addEventListener('click', acceptYandexUrlSuggestion);
     $('#open-yandex-export').addEventListener('click', openYandexExport);
-    $('#platform-direct').addEventListener('click', function () {
-      $('#yandex-feed-panel').scrollIntoView({block:'start'});
+    var tabs = $$('.platform-tabs [role="tab"]:enabled');
+    tabs.forEach(function (tab, index) {
+      tab.addEventListener('click', function () { selectPlatform(tab); });
+      tab.addEventListener('keydown', function (event) {
+        var target = {ArrowLeft:(index + tabs.length - 1) % tabs.length, ArrowRight:(index + 1) % tabs.length,
+          Home:0, End:tabs.length - 1}[event.key];
+        if (typeof target !== 'number') return;
+        event.preventDefault();
+        selectPlatform(tabs[target]);
+        tabs[target].focus();
+      });
     });
     $('#yandex-export-form').addEventListener('submit', downloadYandexFeed);
     $('#close-yandex-export').addEventListener('click', closeYandexExport);
