@@ -49,7 +49,23 @@ async function test(page, browser, errors) {
   assert.equal((data.match(/<yandex-house-id>/g)||[]).length,102);
   assert(!data.includes('<building-state>'));
   assert(data.includes('<kitchen-space><value>8.58</value>'));
-  assert(!data.includes('/projects/orion/images/'));
+  assert(data.includes('/projects/orion/images/'));
+  const checkGallery = async (input,output) => page.evaluate(({input,output})=>{
+    const parse = text => new DOMParser().parseFromString(text,'application/xml');
+    const ads = [...parse(input).querySelectorAll('Ad')];
+    const offers = [...parse(output).querySelectorAll('offer')];
+    return ads.length === offers.length && ads.every((ad,i)=>{
+      const urls = [...ad.querySelectorAll('Image')].map(img=>img.getAttribute('url'));
+      const out = [...offers[i].querySelectorAll('image')].map(img=>img.textContent);
+      return JSON.stringify(urls) === JSON.stringify(out) &&
+        offers[i].querySelector('is-image-order-change-allowed')?.textContent === 'false' &&
+        offers[i].querySelector('price value').textContent === ad.querySelector('Price').textContent;
+    });
+  },{input,output});
+  assert(await checkGallery(xml,data));
+  assert(data.includes('<renovation>без отделки</renovation>'));
+  assert(data.includes('<window-view>во двор и на улицу</window-view>'));
+  assert(!data.includes('<rutube-video-review-url>'));
   const empty=page.locator('input[name=house]:placeholder-shown');
   await empty.fill('123456');
   for(const stage of await page.locator('select[name=stage]').all())await stage.selectOption('unfinished');
@@ -61,6 +77,15 @@ async function test(page, browser, errors) {
   const second=fs.readFileSync(await (await download()).path(),'utf8');
   assert.equal((second.match(/<building-state>unfinished/g)||[]).length,158);
   assert.equal((second.match(/<yandex-house-id>123456/g)||[]).length,56);
+  // Change the published selection while the export form is already open.
+  sourceXml = xml.replace(/<Ad>[\s\S]*?<\/Ad>/,'').replace(/<Images>[\s\S]*?<\/Images>/,
+    '<Images><Image url="https://example.test/second.jpg"/><Image url="https://example.test/promo-new.jpg"/></Images>');
+  const changed=fs.readFileSync(await (await download()).path(),'utf8');
+  assert(await checkGallery(sourceXml,changed));
+  assert.equal((changed.match(/<offer /g)||[]).length,157);
+  assert(!changed.split('</offer>')[0].includes('tag="plan"'));
+  sourceXml=xml;
+  assert(await checkGallery(xml,fs.readFileSync(await (await download()).path(),'utf8')));
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   sourceXml=xml.replace(/<Id>\d+<\/Id>/,'<Id>unknown</Id>');

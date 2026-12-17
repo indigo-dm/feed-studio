@@ -159,7 +159,7 @@
           <article class="panel validation-panel">
             <div class="validation-heading">
               <div><p class="eyebrow">Пробная выгрузка</p><h2>Яндекс Недвижимость</h2>
-                <p>Используем опубликованные данные Авито без черновиков. Первым изображением идёт исходная планировка без рекламы. Файл скачивается на компьютер. Объявления не публикуются.</p>
+                <p>В файл попадут квартиры, описания и фотографии в порядке, который вы применили к фиду объекта. Акции сохранятся на брендированных карточках. Чтобы учесть черновик, сначала примените его к фиду. Скачивание не публикует объявления.</p>
               </div>
               <a class="button button-secondary" href="https://webmaster.yandex.ru/tools/xml-validator/" target="_blank" rel="noopener">Валидатор Яндекса ↗</a>
             </div>
@@ -178,6 +178,8 @@
               <p class="section-copy">ID и сроки взяты из фида Яндекса от 17 декабря 2026 года. Проверьте их перед использованием. Недостающие значения можно оставить пустыми для пробной выгрузки.</p>
               <div id="yrl-sections"></div>
               <div class="validation-summary" id="yrl-report" aria-live="polite"></div>
+              <p class="section-copy" id="yrl-gallery"></p>
+              <p id="yrl-error" role="alert" hidden></p>
               <div class="platform-list">
                 <button class="button button-primary" type="submit">Скачать пробный YRL</button>
                 <button class="button button-secondary" type="button" id="yrl-save">Сохранить настройки</button>
@@ -635,7 +637,7 @@
   </div>
   <dialog class="modal" id="yandex-image-picker" aria-labelledby="yandex-image-picker-title"><div id="yandex-image-gallery"></div></dialog>
   <script src="yandex-feed.js?v=20261217-platforms" defer></script>
-  <script src="yandex-realty.js?v=20261217-platforms" defer></script>
+  <script src="yandex-realty.js?v=20261217-object-settings" defer></script>
   <script src="yandex-editor.js?v=20261214-yandex-image-integrity-1" defer></script>
   <script src="runtime-config.js?v=20261022-image-workflow-1" defer></script>
   <script src="access-config.js?v=20261022-image-workflow-1" defer></script>
