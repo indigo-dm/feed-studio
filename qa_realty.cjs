@@ -23,7 +23,17 @@ async function test(page, browser, errors) {
     return r.fulfill({headers,json});
   });
   let sourceXml = xml;
-  await page.route(api+'projects/orion/avito.xml',r=>r.fulfill({headers,body:sourceXml,contentType:'application/xml'}));
+  await page.route(api+'projects/orion/avito.xml',r=>r.fulfill({headers:{...headers,ETag:'W/"abc"','Access-Control-Expose-Headers':'ETag'},body:sourceXml,contentType:'application/xml'}));
+  let published={configured:false}, writes=0, payload;
+  await page.route('https://feed-api.indigo-dm.ru/yandex-realty?project=orion',r=>{
+    if (r.request().method()==='POST') {
+      payload=r.request().postDataJSON();
+      const rev=String(++writes);
+      published={configured:true,url:api+'projects/orion/yandex-realty.xml',settings:payload.settings,generated_at:new Date().toISOString(),
+        revision:rev,manual_revision:rev,offers:payload.offers,source_fresh:true};
+    }
+    return r.fulfill({headers,json:published});
+  });
   await page.route('https://feed-api.indigo-dm.ru/yandex-feed**',r=>r.fulfill({headers,json:{configured:false}}));
   page.setDefaultTimeout(7500);
   page.on('pageerror',e=>console.error(e.message));
@@ -71,6 +81,21 @@ async function test(page, browser, errors) {
   const expected = galleries(data).map(images=>images.sort((a,b)=>Number(b.includes('tag="plan"'))-Number(a.includes('tag="plan"'))));
   assert.equal(expected.filter(images=>images[0].includes('tag="plan"')).length,158);
   assert.deepEqual(galleries(withPlan),expected);
+  assert.equal(writes,0);
+  assert(await page.locator('#yrl-links').isHidden());
+  await page.click('#yrl-publish');
+  await page.locator('#yrl-link').waitFor();
+  assert.equal(writes,1);
+  assert.equal(payload.source_etag,'"abc"');
+  assert.equal(payload.revision,'');
+  assert.deepEqual(galleries(payload.xml),expected);
+  if(output)fs.writeFileSync(output+'.request.json',JSON.stringify(payload));
+  const url=await page.locator('#yrl-link').getAttribute('href');
+  assert.equal(url,api+'projects/orion/yandex-realty.xml');
+  await page.click('[data-view=dashboard]');
+  await page.click('[data-view=platforms]');
+  await page.locator('#yrl-form').waitFor();
+  assert.match(await page.locator('#yrl-plan-first').innerText(),/Вернуть/);
   assert(data.includes('<renovation>без отделки</renovation>'));
   assert(data.includes('<window-view>во двор и на улицу</window-view>'));
   assert(!data.includes('<rutube-video-review-url>'));
@@ -86,6 +111,12 @@ async function test(page, browser, errors) {
   assert.deepEqual(galleries(second),expected);
   assert.equal((second.match(/<building-state>unfinished/g)||[]).length,158);
   assert.equal((second.match(/<yandex-house-id>123456/g)||[]).length,56);
+  assert.equal(writes,1);
+  await page.click('#yrl-publish');
+  await page.waitForFunction(()=>!document.querySelector('#yrl-publish').disabled);
+  assert.equal(writes,2);
+  assert.equal(payload.revision,'1');
+  assert.equal(await page.locator('#yrl-link').getAttribute('href'),url);
   // Change the published selection while the export form is already open.
   sourceXml = xml.replace(/<Ad>[\s\S]*?<\/Ad>/,'').replace(/<Images>[\s\S]*?<\/Images>/,
     '<Images><Image url="https://example.test/second.jpg"/><Image url="https://example.test/promo-new.jpg"/></Images>');

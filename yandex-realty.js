@@ -1,4 +1,4 @@
-// Local Orion pilot. This module has no publication or settings API.
+// Orion Realty: local preview and explicit publication have separate lifecycles.
 (function () {
   'use strict';
   const ns = 'http://webmaster.yandex.ru/schemas/feed/realty/2010-06';
@@ -179,31 +179,90 @@
     summary();
   }
 
+  const publish = byId('yrl-publish');
+  const statusBox = byId('yrl-status');
+  const link = byId('yrl-link');
+  async function api(session, body) {
+    const root = window.FEED_STUDIO_RUNTIME?.serviceRoot;
+    const token = window.FEED_STUDIO_CREDENTIAL?.get();
+    if (!token || !root) throw Error('Для работы со ссылкой войдите в Feed Studio повторно.');
+    const response = await fetch(root.replace(/\/$/,'')+'/yandex-realty?project=orion',{
+      cache:'no-store',signal:AbortSignal.any([session.controller.signal,AbortSignal.timeout(body?60000:15000)]),
+      headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},
+      method:body?'POST':'GET',body:body?JSON.stringify(body):undefined
+    });
+    const result = await response.json();
+    if (!response.ok || typeof result.configured !== 'boolean') throw Error(result.error || 'Сервис ссылок недоступен.');
+    return result;
+  }
+
+  function showStatus(session, status) {
+    session.status = status;
+    byId('yrl-links').hidden = !status.configured;
+    publish.textContent = status.configured ? 'Обновить фид по ссылке' : 'Сформировать по ссылке';
+    if (!status.configured) {
+      statusBox.textContent = 'Ссылка появится после первого формирования.';
+      return;
+    }
+    link.href = link.textContent = status.url;
+    const stamp = new Date(status.generated_at).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'});
+    statusBox.textContent = 'Квартир: '+status.offers+' · '+stamp+' МСК · '+
+      (status.source_fresh ? 'Фид актуален' : 'По ссылке доступна предыдущая версия. '+(status.error || 'Данные объекта изменились.'));
+  }
+  byId('yrl-copy').onclick = async () => {
+    const button = byId('yrl-copy');
+    try { await navigator.clipboard.writeText(link.href); button.textContent='Скопировано'; }
+    catch { button.textContent='Выделите ссылку вручную'; }
+    setTimeout(()=>{button.textContent='Копировать ссылку';},2000);
+  };
+
   async function open(slug, url) {
     active?.controller.abort();
     const session = active = {controller:new AbortController(),key:'feedStudioRealty:v1:'+slug};
     form.hidden = true;
+    byId('yrl-public').hidden = slug!=='orion';
+    byId('yrl-links').hidden = true;
+    link.removeAttribute('href');
+    link.textContent = '';
+    statusBox.textContent = 'Проверяем состояние ссылки…';
+    publish.disabled = true;
     errorBox.hidden = true;
     form.querySelector('[type=submit]').disabled = false;
     if (slug !== 'orion') {
-      message.textContent = 'Пробная выгрузка доступна для ЖК «Орион». Выберите его в меню объектов.';
+      message.textContent = 'Выгрузка доступна для ЖК «Орион». Выберите его в меню объектов.';
       return;
     }
     message.textContent = 'Сопоставляем квартиры с данными Яндекс Недвижимости…';
     const load = async path => {
-      const response = await fetch(path,{signal:session.controller.signal,cache:'no-store'});
+      const response = await fetch(path,{signal:AbortSignal.any([session.controller.signal,AbortSignal.timeout(30000)]),cache:'no-store'});
       if (!response.ok) throw Error('Не удалось получить данные. HTTP ' + response.status);
       return response;
     };
+    const statusRequest = api(session).then(status=>{
+      if (session === active) showStatus(session,status);
+    }).catch(error=>{
+      if (session === active) statusBox.textContent = 'Не удалось проверить ссылку. '+error.message;
+    });
     try {
       const [xml,mapping] = await Promise.all([load(url).then(r=>r.text()),
-        load('assets/orion-yrl.json').then(r=>r.json())]);
+        load('assets/orion-yrl.json').then(r=>r.json()),statusRequest]);
       if (session !== active) return;
-      session.refresh = async () => prepare(await (await load(url)).text(),mapping);
+      session.refresh = async () => {
+        const response = await load(url);
+        const etag = (response.headers.get('ETag') || '').replace(/^W\//,'');
+        return {...prepare(await response.text(),mapping),etag};
+      };
       session.data = prepare(xml,mapping);
       let saved;
       try { saved = JSON.parse(localStorage.getItem(session.key)); } catch (_) {}
-      byId('yrl-store').textContent = saved ? 'Восстановлены настройки этого браузера' : 'Настройки хранятся только в этом браузере';
+      const remote = session.status;
+      publish.disabled = !remote;
+      if (remote?.configured && saved?.revision !== remote.manual_revision) {
+        saved = remote.settings;
+        byId('yrl-store').textContent = 'Загружены настройки постоянной ссылки';
+      } else {
+        byId('yrl-store').textContent = saved ? 'Восстановлены настройки этого браузера' : 'Локальные изменения не обновляют ссылку';
+      }
       render(session.data,mapping,saved);
     } catch (error) {
       if (session === active) message.textContent = error.message;
@@ -222,30 +281,46 @@
   byId('yrl-save').onclick = () => {
     if (!form.reportValidity()) return;
     try {
-      localStorage.setItem(active.key,JSON.stringify(readSettings()));
+      localStorage.setItem(active.key,JSON.stringify({...readSettings(),revision:active.status?.manual_revision || ''}));
       byId('yrl-store').textContent = 'Сохранено в этом браузере';
     } catch (_) { byId('yrl-store').textContent = 'Браузер не разрешил сохранение'; }
   };
-  form.onsubmit = async event => {
-    event.preventDefault();
-    if (form.hidden || !active?.data) return;
+  form.onsubmit = event => { event.preventDefault(); generate(false); };
+  publish.onclick = () => generate(true);
+  async function generate(permanent) {
+    if (form.hidden || !active?.data || !form.reportValidity()) return;
     const session = active;
     const submit = form.querySelector('[type=submit]');
     if (submit.disabled) return;
     submit.disabled = true;
+    publish.disabled = true;
+    if (permanent) publish.textContent = 'Формируем…';
     errorBox.hidden = true;
     try {
       const data = await session.refresh();
       if (active !== session || !form.closest('.view.active') || !form.reportValidity()) return;
       session.data = data;
       updateCounts(data);
-      download(build(data.lots,readSettings()));
+      const settings = readSettings();
+      const xml = build(data.lots,settings);
+      if (!permanent) return download(xml);
+      if (!data.etag) throw Error('Не удалось определить версию фида объекта.');
+      const status = await api(session,{settings,xml,source_etag:data.etag,offers:data.lots.length,revision:session.status.revision || ''});
+      if (session !== active) return;
+      showStatus(session,status);
+      byId('yrl-store').textContent = JSON.stringify(settings)===JSON.stringify(readSettings()) ?
+        'Настройки применены к постоянной ссылке' : 'Есть изменения после формирования';
+      byId('yrl-public').scrollIntoView({block:'center'});
     } catch (error) {
       if (active !== session) return;
       errorBox.textContent = 'Файл не сформирован. ' + error.message;
       errorBox.hidden = false;
     } finally {
-      if (active === session) submit.disabled = false;
+      if (active === session) {
+        submit.disabled = false;
+        publish.disabled = !session.status;
+        publish.textContent = session.status?.configured ? 'Обновить фид по ссылке' : 'Сформировать по ссылке';
+      }
     }
   };
   function download(xml) {

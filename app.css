@@ -204,6 +204,8 @@ body.image-lightbox-open{overflow:hidden}
 
 /* Platform exports */
 .platform-list{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+#yrl-public[hidden],#yrl-links[hidden]{display:none}
+#yrl-link{overflow-wrap:anywhere;min-width:0;font-size:13px}
 .platform-list span{font-size:13px;color:var(--muted)}
 #view-platforms a.button{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 #view-platforms .section-copy{font-size:13px;line-height:1.55;color:var(--muted)}

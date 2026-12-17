@@ -1554,7 +1554,6 @@
     });
     var titles = { dashboard: 'Обзор', platforms: 'Площадки', lots: 'Квартиры', images: 'Изображения', parameters: 'Параметры', promotions: 'Акции', assets: 'Материалы', preview: 'Предпросмотр' };
     if (view === 'platforms') {
-      $('#platform-avito').href = $('#full-feed-link').href;
       window.FeedRealty.open(state.project.slug, dataUrl(state.project.base) + '/avito.xml');
     }
     $('#page-title').textContent = titles[view] || 'Управление фидом';
@@ -5077,7 +5076,9 @@
     });
     $('#accept-yandex-url').addEventListener('click', acceptYandexUrlSuggestion);
     $('#open-yandex-export').addEventListener('click', openYandexExport);
-    $('#platform-direct').addEventListener('click', openYandexExport);
+    $('#platform-direct').addEventListener('click', function () {
+      $('#yandex-feed-panel').scrollIntoView({block:'start'});
+    });
     $('#yandex-export-form').addEventListener('submit', downloadYandexFeed);
     $('#close-yandex-export').addEventListener('click', closeYandexExport);
     $('#yandex-export-modal').addEventListener('click', function (event) { if (event.target === event.currentTarget) closeYandexExport(); });

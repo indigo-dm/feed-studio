@@ -14,6 +14,7 @@ source += `
   let failSave = false;
   let saves = 0;
   const savedFeeds = new Map();
+  await page.route('https://feed-api.indigo-dm.ru/yandex-realty**',route=>route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{configured:false}}));
   await page.route('https://feed-api.indigo-dm.ru/yandex-feed**', async route => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Authorization, Content-Type'}});
     if(route.request().url().includes('/yandex-feed/settings'))return route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:'{}'});
@@ -49,6 +50,10 @@ source += `
   });
   await page.route('https://feed-api.indigo-dm.ru/data/projects/orion/avito.xml',route=>route.fulfill({status:200,contentType:'application/xml',headers:{'Access-Control-Allow-Origin':'*'},body:exportXml}));
   await page.goto('http://localhost/#dashboard', {waitUntil:'networkidle'});
+  check(await page.locator('#view-dashboard #yandex-feed-panel, #view-platforms #platform-avito').count()===0,'Unexpected channel in dashboard/platforms');
+  check(await page.locator('#view-platforms #yandex-feed-panel').count()===1,'Direct panel missing');
+  await page.click('[data-view="platforms"]');
+  await page.click('#platform-direct');
   await page.locator('#open-yandex-export').waitFor({state:'visible'});
   check(exportRequests === 0, 'Feed generated automatically');
   await page.locator('#open-yandex-export').click();
@@ -110,7 +115,7 @@ source += `
   await page.locator('#close-yandex-export').click();
   await page.locator('#project-select').selectOption('orion');
   await page.waitForTimeout(500);
-  await page.locator('[data-view="dashboard"]').click();
+  await page.locator('[data-view="platforms"]').click();
   await page.locator('#open-yandex-export').click();
   await page.locator('#yandex-export-modal').waitFor({state:'visible'});
   check(await page.locator('#yandex-export-url').getAttribute('placeholder') === 'https://zhk-orion.ru/', 'Orion hint missing');

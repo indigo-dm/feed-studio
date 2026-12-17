@@ -9,7 +9,7 @@
   <meta name="description" content="Feed Studio — управление брендированными фидами объектов недвижимости">
   <title>Feed Studio — управление фидами</title>
   <link rel="icon" href="assets/indigo-logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="app.css?v=20261217-platforms">
+  <link rel="stylesheet" href="app.css?v=20261217-realty-link">
 </head>
 <body class="access-locked">
   <section class="access-gate" id="access-gate" aria-labelledby="access-title">
@@ -97,20 +97,6 @@
             <article class="stat-card"><span>Активных акций</span><strong id="stat-promotions">—</strong><small>правила брендирования</small></article>
             <article class="stat-card"><span>Последнее обновление</span><strong class="stat-date" id="stat-updated">—</strong><small>московское время</small></article>
           </div>
-          <article class="panel validation-panel" id="yandex-feed-panel">
-            <div class="validation-heading">
-              <div>
-                <p class="eyebrow">Автообновляемая выгрузка</p>
-                <h2>Фид для Яндекс Директа</h2>
-                <p>Первое ручное формирование создаёт постоянную ссылку. Далее фид обновляется вместе с опубликованными данными. Для смены URL страницы ЖК или квартиры сформируйте фид заново. Изменения из черновика попадут в выгрузку после применения к фиду.</p>
-              </div>
-              <div class="validation-actions">
-                <button class="button button-secondary" id="open-yandex-export" type="button">Сформировать CSV для Яндекса</button>
-              </div>
-            </div>
-            <div class="validation-summary" id="yandex-feed-public-status" role="status">Постоянная ссылка появится после первого ручного формирования.</div>
-            <div class="hidden" id="yandex-feed-public"><a id="yandex-feed-public-link" target="_blank" rel="noopener"></a><button class="button button-secondary" id="copy-yandex-feed-link" type="button">Копировать ссылку</button></div>
-          </article>
           <article class="panel validation-panel" id="feed-validation-panel">
             <div class="validation-heading">
               <div>
@@ -150,20 +136,42 @@
           <article class="panel validation-panel">
             <p class="eyebrow">Каналы выгрузки</p>
             <div class="platform-list">
-              <a class="button button-primary" aria-current="true" href="#yrl-form" id="platform-realty">Яндекс Недвижимость · YRL</a>
-              <a class="button button-secondary" id="platform-avito" target="_blank" rel="noopener">Авито · XML ↗</a>
               <button type="button" class="button button-secondary" id="platform-direct">Яндекс Директ · CSV</button>
+              <button type="button" class="button button-secondary" id="platform-realty">Яндекс Недвижимость · YRL</button>
               <span>Циан · в планах</span><span>Домклик · в планах</span>
             </div>
           </article>
+          <article class="panel validation-panel" id="yandex-feed-panel">
+            <div class="validation-heading">
+              <div>
+                <p class="eyebrow">Выгрузка по ссылке · CSV</p>
+                <h2>Яндекс Директ</h2>
+                <p>Первое ручное формирование создаёт постоянную ссылку. Далее фид обновляется вместе с опубликованными данными. Для смены URL страницы ЖК или квартиры сформируйте фид заново. Изменения из черновика попадут в выгрузку после применения к фиду.</p>
+              </div>
+              <div class="validation-actions">
+                <button class="button button-secondary" id="open-yandex-export" type="button">Сформировать CSV для Яндекса</button>
+              </div>
+            </div>
+            <div class="validation-summary" id="yandex-feed-public-status" role="status">Постоянная ссылка появится после первого ручного формирования.</div>
+            <div class="hidden" id="yandex-feed-public"><a id="yandex-feed-public-link" target="_blank" rel="noopener"></a><button class="button button-secondary" id="copy-yandex-feed-link" type="button">Копировать ссылку</button></div>
+          </article>
           <article class="panel validation-panel">
             <div class="validation-heading">
-              <div><p class="eyebrow">Пробная выгрузка</p><h2>Яндекс Недвижимость</h2>
+              <div><p class="eyebrow">Выгрузка по ссылке · YRL</p><h2>Яндекс Недвижимость</h2>
                 <p>В файл попадут квартиры, описания и фотографии в порядке, который вы применили к фиду объекта. Акции сохранятся на брендированных карточках. Чтобы учесть черновик, сначала примените его к фиду. Скачивание не публикует объявления.</p>
               </div>
               <a class="button button-secondary" href="https://webmaster.yandex.ru/tools/xml-validator/" target="_blank" rel="noopener">Валидатор Яндекса ↗</a>
             </div>
             <p id="yrl-message" class="validation-summary" role="status"></p>
+            <div class="validation-summary" id="yrl-public" hidden>
+              <strong>Постоянная ссылка</strong>
+              <p id="yrl-status" role="status"></p>
+              <div class="platform-list" id="yrl-links" hidden>
+                <a id="yrl-link" target="_blank" rel="noopener"></a>
+                <button class="button button-secondary" type="button" id="yrl-copy">Копировать ссылку</button>
+              </div>
+              <p class="section-copy">После первого формирования добавьте ссылку в Яндекс Недвижимость. При обновлении фида объекта XML обновится автоматически. Чтобы изменить настройки выгрузки, сформируйте фид по той же ссылке ещё раз.</p>
+            </div>
             <form id="yrl-form" hidden>
               <h3>Данные ЖК и отдела продаж</h3>
               <div class="yrl-grid">
@@ -184,8 +192,9 @@
               </div>
               <p id="yrl-error" role="alert" hidden></p>
               <div class="platform-list">
-                <button class="button button-primary" type="submit">Скачать пробный YRL</button>
-                <button class="button button-secondary" type="button" id="yrl-save">Сохранить настройки</button>
+                <button class="button button-primary" type="button" id="yrl-publish" disabled>Сформировать по ссылке</button>
+                <button class="button button-secondary" type="submit">Скачать пробный YRL</button>
+                <button class="button button-secondary" type="button" id="yrl-save">Сохранить в браузере</button>
                 <span id="yrl-store" role="status">Настройки хранятся только в этом браузере</span>
               </div>
             </form>
@@ -640,10 +649,10 @@
   </div>
   <dialog class="modal" id="yandex-image-picker" aria-labelledby="yandex-image-picker-title"><div id="yandex-image-gallery"></div></dialog>
   <script src="yandex-feed.js?v=20261217-platforms" defer></script>
-  <script src="yandex-realty.js?v=20261217-plan-first" defer></script>
+  <script src="yandex-realty.js?v=20261217-realty-link" defer></script>
   <script src="yandex-editor.js?v=20261214-yandex-image-integrity-1" defer></script>
   <script src="runtime-config.js?v=20261022-image-workflow-1" defer></script>
   <script src="access-config.js?v=20261022-image-workflow-1" defer></script>
-  <script src="access.js?v=20261217-load-timeout" defer></script>
+  <script src="access.js?v=20261217-platform-links" defer></script>
 </body>
 </html>

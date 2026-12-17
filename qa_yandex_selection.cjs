@@ -36,7 +36,7 @@ source+=String.raw`
     saved={project:'novyy-gorizont',configured:true,url_template:form.get('url_template'),settings:JSON.parse(form.get('settings')),offers:Number(form.get('offers')),generated_at:new Date().toISOString(),source_fresh:true,url:'https://feed-api.indigo-dm.ru/data/projects/novyy-gorizont/yandex.csv'};saves++;
     return route.fulfill({status:201,contentType:'application/json',headers:dataHeaders,body:JSON.stringify(saved)});
   });
-  await page.goto('http://localhost/#dashboard',{waitUntil:'networkidle'});
+  await page.goto('http://localhost/#platforms',{waitUntil:'networkidle'});
   await page.locator('#open-yandex-export').click();
   await page.locator('#yandex-export-modal').waitFor({state:'visible'});
   await page.locator('#yandex-export-url').fill('https://example.test/flat/{id}');
