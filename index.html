@@ -9,7 +9,7 @@
   <meta name="description" content="Feed Studio — управление брендированными фидами объектов недвижимости">
   <title>Feed Studio — управление фидами</title>
   <link rel="icon" href="assets/indigo-logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="app.css?v=20261217-maps">
+  <link rel="stylesheet" href="app.css?v=20261217-domrf-1">
 </head>
 <body class="access-locked">
   <section class="access-gate" id="access-gate" aria-labelledby="access-title">
@@ -137,7 +137,7 @@
             <button type="button" role="tab" id="platform-direct" aria-controls="yandex-feed-panel" aria-selected="true">Яндекс Директ <span>CSV</span></button>
             <button type="button" role="tab" id="platform-realty" aria-controls="realty-feed-panel" aria-selected="false" tabindex="-1">Яндекс Недвижимость <span>YRL</span></button>
             <button type="button" role="tab" id="platform-cian" aria-controls="cian-feed-panel" aria-selected="false" tabindex="-1">Циан <span>XML</span></button>
-            <button type="button" role="tab" disabled aria-selected="false">Домклик <span>В планах</span></button>
+            <button type="button" role="tab" id="platform-domclick" aria-controls="domclick-feed-panel" aria-selected="false" tabindex="-1">Домклик <span>XML</span></button>
           </div>
           <details id="platform-sources" class="validation-summary" hidden>
             <summary>Автосопоставление квартир · Азбука новостроек</summary>
@@ -252,6 +252,65 @@
                 <button class="button button-secondary" type="submit">Скачать пробный XML</button>
                 <button class="button button-secondary" type="button" id="cian-save">Сохранить в браузере</button>
                 <span id="cian-store" role="status"></span>
+              </div>
+            </form>
+          </article>
+          <article role="tabpanel" aria-labelledby="platform-domclick" id="domclick-feed-panel" hidden>
+            <div class="validation-heading">
+              <div><p class="eyebrow">Выгрузка по ссылке · XML</p><h2>Домклик</h2>
+                <p>Квартиры, цены, описания и фотографии берутся из опубликованного фида объекта. Квартиры сопоставляются с фидом Домклика из Азбуки и реестром ДОМ.РФ.</p>
+              </div>
+              <a class="button button-secondary" href="https://domclick.ru/validation/validator" target="_blank" rel="noopener">Валидатор Домклика ↗</a>
+            </div>
+            <p id="domclick-message" class="validation-summary" role="status"></p>
+            <div class="validation-summary" id="domclick-public" hidden>
+              <strong>Постоянная ссылка</strong>
+              <p id="domclick-status" role="status"></p>
+              <div class="platform-list" id="domclick-links" hidden>
+                <a id="domclick-link" target="_blank" rel="noopener"></a>
+                <button class="button button-secondary" id="domclick-copy" type="button">Копировать ссылку</button>
+              </div>
+              <p class="section-copy">После первого формирования XML обновляется вместе с фидом объекта. Изменения настроек Домклика применяются по кнопке обновления ссылки.</p>
+            </div>
+            <form id="domclick-form" hidden>
+              <h3>Жилой комплекс и застройщик</h3>
+              <div class="yrl-grid">
+                <label>Название ЖК<input name="name" required pattern=".*\S.*"></label>
+                <label>ID ЖК в Домклике<input name="complex" required inputmode="numeric" pattern="[1-9][0-9]*"></label>
+                <label>Телефон отдела продаж<input name="phone" type="tel" pattern="\+7[0-9]{10}"></label>
+                <label>Адрес ЖК<input name="address" required pattern=".*\S.*"></label>
+                <label>Широта<input name="latitude" type="number" step="any" min="-90" max="90"></label>
+                <label>Долгота<input name="longitude" type="number" step="any" min="-180" max="180"></label>
+                <label>Застройщик<input name="company" required pattern=".*\S.*"></label>
+                <label>ID застройщика<input name="developer" pattern="[1-9][0-9]*"></label>
+                <label>Телефон застройщика<input name="developerPhone" type="tel" pattern="\+7[0-9]{10}"></label>
+                <label>Сайт застройщика<input name="site"></label>
+              </div>
+              <h3>Корпуса и сроки сдачи</h3>
+              <p class="section-copy">Секции с одинаковым ID объединяются в один корпус. Укажите одинаковые сроки и стадию для таких секций.</p>
+              <div id="domclick-sections"></div>
+              <h3>Идентификаторы помещений ДОМ.РФ</h3>
+              <div class="validation-summary" id="domclick-report" aria-live="polite"></div>
+              <p class="section-copy" id="domclick-registry-info"></p>
+              <details><summary>Загрузить или изменить реестр ДОМ.РФ</summary>
+                <p class="section-copy">CSV в UTF-8 или таблица из Excel. Столбцы по порядку — domrf_id, площадь, этаж, номер квартиры, секция. Разделитель — точка с запятой или табуляция. Если номер совпадает с последней частью ID, достаточно первых трёх столбцов. При повторении номеров укажите секцию для каждой строки.</p>
+                <label>Импорт CSV<input id="domclick-import" type="file" accept=".csv,.tsv,.txt"></label>
+                <label>Реестр объекта<textarea name="registry" rows="5" placeholder="domrf_id;area;floor;apartment;section"></textarea></label>
+              </details>
+              <p class="section-copy">Для ручного назначения заполните последний столбец шаблона и вставьте таблицу ниже. Можно вставить только два столбца — flat_id и domrf_id.</p>
+              <button id="domclick-template" type="button" class="button button-secondary">Скачать таблицу ID квартир</button>
+              <label>Идентификаторы квартир<textarea name="unitList" rows="4" placeholder="flat_id;domrf_id"></textarea></label>
+              <h3>Изображения</h3>
+              <label>Брендированные карточки<select name="cards"><option value="hide">Только исходные планировки</option><option value="include">Добавить брендированные карточки</option></select></label>
+              <p class="section-copy">В галерею ЖК попадут общие фотографии всех выбранных квартир. Скидки из старого фида не применяются к цене.</p>
+              <p id="domclick-gallery" class="section-copy" aria-live="polite"></p>
+              <div class="platform-list"><button class="button button-secondary" type="button" id="domclick-plan-first"></button></div>
+              <p id="domclick-error" role="alert" hidden></p>
+              <div class="platform-list">
+                <button class="button button-primary" type="button" id="domclick-publish" disabled>Сформировать по ссылке</button>
+                <button class="button button-secondary" type="submit">Скачать пробный XML</button>
+                <button class="button button-secondary" type="button" id="domclick-save">Сохранить в браузере</button>
+                <span id="domclick-store" role="status"></span>
               </div>
             </form>
           </article>
@@ -705,11 +764,12 @@
   </div>
   <dialog class="modal" id="yandex-image-picker" aria-labelledby="yandex-image-picker-title"><div id="yandex-image-gallery"></div></dialog>
   <script src="yandex-feed.js?v=20261217-platforms" defer></script>
-  <script src="cian.js?v=20261217-maps" defer></script>
-  <script src="yandex-realty.js?v=20261217-maps" defer></script>
+  <script src="cian.js?v=20261217-domrf-1" defer></script>
+  <script src="domclick.js?v=20261217-domrf-1" defer></script>
+  <script src="yandex-realty.js?v=20261217-domrf-1" defer></script>
   <script src="yandex-editor.js?v=20261214-yandex-image-integrity-1" defer></script>
   <script src="runtime-config.js?v=20261022-image-workflow-1" defer></script>
   <script src="access-config.js?v=20261022-image-workflow-1" defer></script>
-  <script src="access.js?v=20261217-maps" defer></script>
+  <script src="access.js?v=20261217-domrf-1" defer></script>
 </body>
 </html>

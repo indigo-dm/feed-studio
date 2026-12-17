@@ -1552,7 +1552,7 @@
       tab.tabIndex = active ? 0 : -1;
       document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
     });
-    var module = {'platform-realty':window.FeedRealty,'platform-cian':window.FeedCian}[selected.id];
+    var module = {'platform-realty':window.FeedRealty,'platform-cian':window.FeedCian,'platform-domclick':window.FeedDomclick}[selected.id];
     $('#platform-sources').hidden = !module;
     if (module && loadedPlatforms.has(selected.id)) module.sources();
     if (module && !loadedPlatforms.has(selected.id)) {

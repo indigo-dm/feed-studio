@@ -25,14 +25,28 @@ async function test(page, browser, errors) {
   let sourceXml = xml;
   await page.route(api+'projects/orion/avito.xml',r=>r.fulfill({headers:{...headers,ETag:'W/"abc"','Access-Control-Expose-Headers':'ETag'},body:sourceXml,contentType:'application/xml'}));
   let published={configured:false}, writes=0, payload;
+  let domPayload;
+  await page.route('https://feed-api.indigo-dm.ru/domclick-feed?project=orion',r=>{
+    if(r.request().method()==='POST') {
+      domPayload=r.request().postDataJSON();
+      if(output)fs.writeFileSync(output+'.domclick.request.json',JSON.stringify(domPayload));
+    }
+    return r.fulfill({headers,json:domPayload?{configured:true,url:api+'projects/orion/domclick.xml',revision:'1',
+      manual_revision:'1',settings:domPayload.settings,offers:domPayload.offers,generated_at:new Date().toISOString(),
+      source_fresh:true}:{configured:false,locked:true,base:'https://maximum.abc-dev.ru/feed/complex/40/'}});
+  });
   const otherStatus={configured:false,base:''};
-  await page.route(/\/(cian-feed|yandex-realty)\?project=novyy-gorizont$/,r=>{
+  const demoMap=JSON.parse(fs.readFileSync(path.join(__dirname,'assets/orion-domclick.json'),'utf8'));
+  demoMap.sections=Object.fromEntries(Object.keys(demoMap.sections).map(k=>[k,'812345']));
+  await page.route(api+'projects/novyy-gorizont/avito.xml',r=>r.fulfill({headers,body:xml,contentType:'application/xml'}));
+  await page.route(/\/(cian-feed|yandex-realty|domclick-feed)\?project=novyy-gorizont$/,r=>{
     if (r.request().method()==='POST') {
       const {action,base}=r.request().postDataJSON();
       assert.equal(action,'source');
       otherStatus.base=base;
     }
-    return r.fulfill({headers,json:otherStatus});
+    const isDom=r.request().url().includes('domclick-feed');
+    return r.fulfill({headers,json:isDom?{...otherStatus,mapping:demoMap}:otherStatus});
   });
   let cian={configured:false},cianWrites=0;
   await page.route('https://feed-api.indigo-dm.ru/cian-feed?project=orion',r=>{
@@ -77,11 +91,60 @@ async function test(page, browser, errors) {
   await page.waitForFunction(()=>document.querySelector('#platform-url').value.endsWith('/12/cian.xml'));
   assert(await page.locator('#cian-form').isHidden());
   await page.click('#platform-realty');
+  await page.click('#platform-domclick');
+  await page.waitForFunction(()=>document.querySelector('#platform-url').value.endsWith('/12/domclick.xml'));
+  await page.locator('#domclick-form').waitFor();
+  assert.equal(await page.locator('#domclick-form [name=registry]').inputValue(),'');
+  assert.equal(await page.locator('#domclick-form [name=complex]').inputValue(),'');
+  assert.equal(await page.locator('#domclick-sections fieldset').count(),4);
+  assert.match(await page.locator('#domclick-report').innerText(),/158 из 158/);
+  assert.match(await page.locator('#domclick-registry-info').innerText(),/Корпусов в XML — 1/);
+  await page.click('#platform-realty');
   await page.selectOption('#project-select','orion');
   await page.waitForFunction(()=>document.querySelector('#yrl-message').textContent.includes('158') || document.querySelector('#yrl-message').textContent.includes('остановлена'));
   console.log(await msg.innerText(),await page.locator('#yrl-report').textContent());
   await page.locator('#yrl-form').waitFor();
   if (output) await page.locator('#view-platforms').screenshot({path:output+'.png'});
+  await page.click('#platform-domclick');
+  await page.locator('#domclick-form').waitFor();
+  assert.match(await page.locator('#domclick-report').innerText(),/заполнены для всех/);
+  if(output) await page.locator('#view-platforms').screenshot({path:output+'.domclick.png'});
+  const domFile=async selector=>{
+    const [download]=await Promise.all([page.waitForEvent('download'),page.click(selector)]);
+    return fs.readFileSync(await download.path(),'utf8');
+  };
+  await page.setViewportSize({width:390,height:844});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  if(output)await page.locator('#view-platforms').screenshot({path:output+'.domclick-mobile.png'});
+  await page.setViewportSize({width:1440,height:950});
+  const trial=await domFile('#domclick-form [type=submit]');
+  assert.equal((trial.match(/<flat>/g)||[]).length,158);
+  assert.equal((trial.match(/<room>0<\/room>/g)||[]).length,4);
+  const template=await domFile('#domclick-template');
+  if(output){
+    fs.writeFileSync(output+'.domclick.xml',trial);
+    fs.writeFileSync(output+'.domclick.csv',template);
+  }
+  assert.equal((trial.match(/<building>/g)||[]).length,1);
+  assert(trial.includes('<id>182449</id>'));
+  assert.equal((trial.match(/<domrf_id>/g)||[]).length,158);
+  assert(template.includes('59398/1/334'));
+  const box=page.locator('#domclick-form textarea[name=registry]');
+  const reg=await box.inputValue();
+  assert.equal(reg.trim().split('\n').length,412);
+  await page.locator('#domclick-form details summary').click();
+  await box.fill(reg+'\n59398/1/334;42,22;3');
+  await page.click('#domclick-publish');
+  await page.locator('#domclick-error').waitFor();
+  assert.equal(domPayload,undefined);
+  await page.setInputFiles('#domclick-import',{name:'domrf.csv',mimeType:'text/csv',buffer:Buffer.from(reg)});
+  await page.waitForFunction(()=>document.querySelector('#domclick-report').textContent.includes('заполнены для всех'));
+  await page.selectOption('#domclick-form [name=cards]','include');
+  await page.click('#domclick-publish');
+  await page.locator('#domclick-link').waitFor();
+  assert.equal(domPayload.offers,158);
+  assert.equal(Object.keys(domPayload.settings.ids).length,0);
+  await page.click('#platform-realty');
   const download=async()=>{
     const [file]=await Promise.all([page.waitForEvent('download'),page.click('#yrl-form button[type=submit]')]);
     return file;
@@ -174,8 +237,8 @@ async function test(page, browser, errors) {
   assert(await page.locator('#yrl-form').isHidden());
   assert(page.url().endsWith('#platforms'));
   await page.click('#platform-realty');
-  assert.equal(await page.locator('input[name=house]').evaluateAll(nodes=>nodes.some(n=>n.value==='123456')),true);
-  for(const stage of await page.locator('select[name=stage]').all())await stage.selectOption('unfinished');
+  assert.equal(await page.locator('#yrl-form input[name=house]').evaluateAll(nodes=>nodes.some(n=>n.value==='123456')),true);
+  for(const stage of await page.locator('#yrl-form select[name=stage]').all())await stage.selectOption('unfinished');
   await page.click('#yrl-save');
   await page.click('[data-view=dashboard]');
   await page.click('[data-view=platforms]');

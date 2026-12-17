@@ -2,13 +2,14 @@
 (function () {
   'use strict';
   function mount(channel) {
+  const dom = channel==='domclick' ? window.DomclickExport : null;
   const cian = channel === 'cian' ? window.CianExport : null;
   const ns = 'http://webmaster.yandex.ru/schemas/feed/realty/2010-06';
-  const defaults = cian ? cian.defaults : {
+  const defaults = dom ? dom.defaults : cian ? cian.defaults : {
     name:'Орион',city:'Ростов-на-Дону',region:'Ростовская область',district:'Советский район',complex: '4002877', address: 'пр. Стачки 231/2', company: 'СК "Максимум"',
     phone: '+7 (863) 333-20-02', website: 'https://максимум-ск.рф/', mail: 'info@максимум-ск.рф'
   };
-  const stages = {'':'Уточнить', unfinished:'Строится', built:'Построен, не сдан', 'hand-over':'Сдан'};
+  const stages = dom ? {'':'Уточнить',unfinished:'Строится',built:'Построен, не сдан',hand_over:'Сдан в эксплуатацию',ready:'Построен и сдан'} : {'':'Уточнить', unfinished:'Строится', built:'Построен, не сдан', 'hand-over':'Сдан'};
   const byId = id => document.getElementById(id.replace(/^yrl-/,channel+'-'));
   const form = byId('yrl-form');
   const message = byId('yrl-message');
@@ -41,6 +42,7 @@
       const id=field('Id'), row=mapping.lots[id];
       if (!row || row.number!==field('ApartmentNumber') || row.floor &&
           (row.floor!==field('Floor') || Number(row.square.replace(',','.'))!==Number((field('Square')||'').replace(',','.')))) {
+        if(dom && row) throw Error('Изменились характеристики квартиры '+id+'. Проверьте соответствие.');
         active.skipped.push(id);
         ad.remove();
       }
@@ -49,6 +51,7 @@
       if (!tree.querySelector('Ad')) throw Error('Нет подтверждённых соответствий. ID: '+active.skipped.slice(0,8).join(', '));
       xml=new XMLSerializer().serializeToString(tree);
     }
+    if (dom) return dom.prepare(xml,mapping,active.slug);
     if (cian) return cian.prepare(xml,mapping,active.slug);
     const records = window.FEED_STUDIO_YANDEX.records(xml);
     if (!records.length) throw Error('Нет опубликованных квартир.');
@@ -142,6 +145,7 @@
 
   function summary() {
     const settings = readSettings();
+    if (dom) return dom.summary(settings,active.data.lots);
     if (cian) return cian.summary(settings,active.data.lots);
     const warnings = [];
     for (const [key,label] of [['house','Нет ID корпуса'],['stage','Не указана стадия строительства']]) {
@@ -165,12 +169,13 @@
   }
 
   function render(data, mapping, saved) {
-    active.planFirst = saved?.planFirst ?? Boolean(cian);
+    active.planFirst = saved?.planFirst ?? Boolean(cian||dom);
     for (const [key,value] of Object.entries(defaults)) form.elements.namedItem(key).value = saved?.[key] ??
         (active.slug==='orion'||key==='cards' ? value : mapping.defaults?.[key] || '');
+    if(dom) dom.bindRegistry(active);
     const container = byId('yrl-sections');
     container.replaceChildren();
-    for (const section of Object.keys(mapping.sections).sort()) {
+    for (const section of (dom && active.slug==='orion' ? ['Орион'] : Object.keys(mapping.sections).sort())) {
       const group = document.createElement('fieldset');
       group.dataset.section = section;
       group.innerHTML = cian ? '<legend></legend><label>ID корпуса<input name="house" inputmode="numeric" pattern="[1-9][0-9]{0,17}" placeholder="Уточнить"></label>' : '<legend></legend>' +
@@ -179,7 +184,7 @@
         '<label>Год сдачи<input name="year" type="number" min="1900" max="2200" required></label>' +
         '<label>Квартал<select name="quarter"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>';
       if (!cian) for (const [value,name] of Object.entries(stages)) group.querySelector('select').add(new Option(name,value));
-      const initial = {house:mapping.sections[section],stage:'',year:active.slug==='orion'?'2028':'',quarter:'1',...mapping.dates?.[section]};
+      const initial = {house:dom && active.slug==='orion'?'182449':mapping.sections[section],stage:'',year:active.slug==='orion'?'2028':'',quarter:'1',...mapping.dates?.[section]};
       for (const field of group.elements) field.value = saved?.sections?.[section]?.[field.name] ?? initial[field.name];
       container.appendChild(group);
     }
@@ -193,7 +198,7 @@
       group.querySelector('legend').textContent = section + ' · ' + (data.counts.get(section) || 0) + ' кв.';
     }
     message.textContent = form.elements.namedItem('name').value+' · квартир: ' + data.lots.length + ' · студий: ' +
-      data.lots.filter(lot=>lot.studio).length + ' · групп по секциям: ' + data.counts.size;
+      data.lots.filter(lot=>lot.studio).length + (dom?' · групп выгрузки: ':' · групп по секциям: ') + data.counts.size;
     if (active.skipped.length) message.textContent+=' · В ожидании сопоставления: '+active.skipped.length+
       ' (ID: '+active.skipped.slice(0,8).join(', ')+(active.skipped.length>8?'…':'')+').';
     message.classList.toggle('yrl-warning',!!active.skipped.length);
@@ -207,7 +212,7 @@
     const root = window.FEED_STUDIO_RUNTIME?.serviceRoot;
     const token = window.FEED_STUDIO_CREDENTIAL?.get();
     if (!token || !root) throw Error('Для работы со ссылкой войдите в Feed Studio повторно.');
-    const response = await fetch(root.replace(/\/$/,'')+(cian ? '/cian-feed' : '/yandex-realty')+'?project='+encodeURIComponent(session.slug),{
+    const response = await fetch(root.replace(/\/$/,'')+(dom ? '/domclick-feed' : cian ? '/cian-feed' : '/yandex-realty')+'?project='+encodeURIComponent(session.slug),{
       cache:'no-store',signal:AbortSignal.any([session.controller.signal,AbortSignal.timeout(body?60000:15000)]),
       headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},
       method:body?'POST':'GET',body:body?JSON.stringify(body):undefined
@@ -244,7 +249,7 @@
     if (!active || form.closest('[role=tabpanel]').hidden) return;
     const session=active, config=session.config;
     sourceBox.open=!!config && !config.base;
-    sourceInput.value=config?.base ? config.base+(cian?'cian':'yandex')+'.xml' : '';
+    sourceInput.value=config?.base ? config.base+(dom?'domclick':cian?'cian':'yandex')+'.xml' : '';
     sourceInput.disabled=!config || !!config.locked;
     byId('source-save').hidden=sourceInput.disabled;
     const labels={yrl:'Яндекс Недвижимость',cian:'Циан',domclick:'Домклик'};
@@ -262,7 +267,7 @@
       try {
         await api(session,{action:'source',base:match[1],mapping_etag:session.version});
         if (session!==active) return;
-        for (const mod of [window.FeedRealty,window.FeedCian]) mod?.invalidate(session.slug);
+        for (const mod of [window.FeedRealty,window.FeedCian,window.FeedDomclick]) mod?.invalidate(session.slug);
         await open(session.slug,session.url);
         if (!form.closest('[role=tabpanel]').hidden) {
           sourceBox.open=true;
@@ -278,7 +283,7 @@
   }
   async function open(slug, url) {
     active?.controller.abort();
-    const session = active = {slug,url,controller:new AbortController(),key:(cian ? 'feedStudioCian:v1:' : 'feedStudioRealty:v1:')+slug};
+    const session = active = {slug,url,controller:new AbortController(),key:(dom ? 'feedStudioDomclick:v1:' : cian ? 'feedStudioCian:v1:' : 'feedStudioRealty:v1:')+slug};
     form.hidden = true;
     byId('yrl-public').hidden = true;
     sources();
@@ -289,7 +294,8 @@
     publish.disabled = true;
     errorBox.hidden = true;
     form.querySelector('[type=submit]').disabled = false;
-    message.textContent = 'Сопоставляем квартиры с данными '+(cian?'Циан':'Яндекс Недвижимости')+'…';
+    byId('platform-sources').hidden=false;
+    message.textContent = 'Сопоставляем квартиры с данными '+(dom?'Домклика':cian?'Циан':'Яндекс Недвижимости')+'…';
     const load = async path => {
       const response = await fetch(path,{signal:AbortSignal.any([session.controller.signal,AbortSignal.timeout(30000)]),cache:'no-store'});
       if (!response.ok) throw Error('Не удалось получить данные. HTTP ' + response.status);
@@ -317,6 +323,7 @@
         return;
       }
       byId('yrl-public').hidden=false;
+      if(dom && slug==='orion') session.registry=await load('assets/orion-domrf.csv').then(r=>r.text());
       const xml=await load(url).then(r=>r.text());
       if (session!==active) return;
       session.refresh = async () => {
@@ -337,6 +344,7 @@
       } else {
         byId('yrl-store').textContent = saved ? 'Восстановлены настройки этого браузера' : 'Локальные изменения не обновляют ссылку';
       }
+      if(dom && slug==='orion') saved={...saved,registry:saved?.registry || session.registry};
       render(session.data,mapping,saved);
     } catch (error) {
       if (session === active) message.textContent = error.message;
@@ -376,12 +384,13 @@
       session.data = data;
       updateCounts(data);
       const settings = readSettings();
-      const xml = build(data.lots,settings);
+      const xml = dom ? dom.build(data.lots,settings,permanent) : build(data.lots,settings);
       if (!permanent) return download(xml);
       if (!data.etag) throw Error('Не удалось определить версию фида объекта.');
       const status = await api(session,{settings,xml,mapping_etag:session.version,source_etag:data.etag,offers:data.lots.length,revision:session.status.revision || ''});
       if (session !== active) return;
       showStatus(session,status);
+      if(dom) delete settings.ids;
       byId('yrl-store').textContent = JSON.stringify(settings)===JSON.stringify(readSettings()) ?
         'Настройки применены к постоянной ссылке' : 'Есть изменения после формирования';
       if (!form.closest('[role=tabpanel]').hidden && form.closest('.view.active')) byId('yrl-public').scrollIntoView({block:'center'});
@@ -400,12 +409,13 @@
   function download(xml) {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([xml],{type:'application/xml;charset=utf-8'}));
-    link.download = active.slug+(cian ? '-cian-test.xml' : '-yandex-realty-test.xml');
+    link.download = active.slug+(dom ? '-domclick-test.xml' : cian ? '-cian-test.xml' : '-yandex-realty-test.xml');
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
   }
   return {open,invalidate,sources:()=>active?.stale ? open(active.slug,active.url) : sources()};
   }
+  if(window.DomclickExport) window.FeedDomclick=mount('domclick');
   window.FeedRealty = mount('yrl');
   if (window.CianExport) window.FeedCian = mount('cian');
   else document.getElementById('cian-message').textContent = 'Не удалось загрузить модуль Циан. Обновите страницу.';

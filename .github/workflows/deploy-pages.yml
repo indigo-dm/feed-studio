@@ -34,7 +34,7 @@ jobs:
       - name: Prepare static site
         run: |
           mkdir site
-          cp index.html app.css app.js yandex-feed.js yandex-editor.js yandex-realty.js cian.js access.js access-config.js runtime-config.js robots.txt .nojekyll site/
+          cp index.html app.css app.js yandex-feed.js yandex-editor.js yandex-realty.js cian.js domclick.js access.js access-config.js runtime-config.js robots.txt .nojekyll site/
           cp -R assets site/assets
           mkdir -p site/feeds
           fetch_data() {
