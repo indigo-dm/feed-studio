@@ -160,6 +160,10 @@ async function test(page, browser, errors) {
     'Failed to load resource: net::ERR_FAILED'
   ]);
   assert.equal(domPayload.offers,158);
+  for(const exported of [trial,domPayload.xml]){
+    assert(!exported.includes('indigo-feed-studio-gateway.pages.dev/media/'));
+    assert(exported.includes('https://feed-api.indigo-dm.ru/media/uploads/orion/library/'));
+  }
   assert.equal(Object.keys(domPayload.settings.ids).length,0);
   await page.click('#platform-realty');
   const download=async()=>{

@@ -4,15 +4,18 @@
     latitude:'47.21079017953647',longitude:'39.61928308530068',developer:'234194',company:'СК "Максимум"',
     developerPhone:'+78633332002',site:'максимум-ск.рф',phone:'+78633332638',cards:'hide',unitList:'',registry:''};
   const field=id=>document.getElementById('domclick-'+id);
+  // Only Feed Studio media is served through the VPS for Domclick.
+  const mediaUrl = url => url.replace(/^https?:\/\/indigo-feed-studio-gateway\.pages\.dev(?=\/media\/)/i,'https://feed-api.indigo-dm.ru');
   function prepare(xml,mapping,slug) {
     const counts=new Map(),lots=[],seen=new Set();
     for(const {id,fields:f,gallery} of window.FEED_STUDIO_YANDEX.records(xml)){
-      const row=mapping.lots[id];
+      const source=mapping.lots[id];
+      const row=source && {...source,plan:mediaUrl(source.plan || '')};
       const section=slug==='orion'?'Орион':row?.section;
       if(!row || seen.has(row.id)) throw Error('Проверьте соответствие квартиры '+id);
       seen.add(row.id);
       counts.set(section,(counts.get(section)||0)+1);
-      const urls=[...new Set(gallery.map(i=>i.url))];
+      const urls=[...new Set(gallery.map(i=>mediaUrl(i.url)))];
       const card=u=>new URL(u).pathname.startsWith('/media/projects/'+slug+'/images/');
       lots.push({row,f,section,slug,studio:f.Rooms==='Студия',plans:urls.filter(u=>card(u)||u===row.plan),
         photos:urls.filter(u=>!card(u)&&u!==row.plan)});
