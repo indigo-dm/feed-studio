@@ -25,6 +25,15 @@ async function test(page, browser, errors) {
   let sourceXml = xml;
   await page.route(api+'projects/orion/avito.xml',r=>r.fulfill({headers:{...headers,ETag:'W/"abc"','Access-Control-Expose-Headers':'ETag'},body:sourceXml,contentType:'application/xml'}));
   let published={configured:false}, writes=0, payload;
+  const otherStatus={configured:false,base:''};
+  await page.route(/\/(cian-feed|yandex-realty)\?project=novyy-gorizont$/,r=>{
+    if (r.request().method()==='POST') {
+      const {action,base}=r.request().postDataJSON();
+      assert.equal(action,'source');
+      otherStatus.base=base;
+    }
+    return r.fulfill({headers,json:otherStatus});
+  });
   let cian={configured:false},cianWrites=0;
   await page.route('https://feed-api.indigo-dm.ru/cian-feed?project=orion',r=>{
     if(r.request().method()==='POST'){
@@ -34,7 +43,7 @@ async function test(page, browser, errors) {
       cian={configured:true,url:api+'projects/orion/cian.xml',revision,manual_revision:revision,
         settings:body.settings,offers:body.offers,generated_at:new Date().toISOString(),source_fresh:true};
     }
-    return r.fulfill({headers,json:cian});
+    return r.fulfill({headers,json:{...cian,base:'https://maximum.abc-dev.ru/feed/complex/40/',locked:true}});
   });
   await page.route('https://feed-api.indigo-dm.ru/yandex-realty?project=orion',r=>{
     if (r.request().method()==='POST') {
@@ -43,7 +52,7 @@ async function test(page, browser, errors) {
       published={configured:true,url:api+'projects/orion/yandex-realty.xml',settings:payload.settings,generated_at:new Date().toISOString(),
         revision:rev,manual_revision:rev,offers:payload.offers,source_fresh:true};
     }
-    return r.fulfill({headers,json:published});
+    return r.fulfill({headers,json:{...published,base:'https://maximum.abc-dev.ru/feed/complex/40/',locked:true}});
   });
   await page.route('https://feed-api.indigo-dm.ru/yandex-feed**',r=>r.fulfill({headers,json:{configured:false}}));
   page.setDefaultTimeout(7500);
@@ -57,8 +66,15 @@ async function test(page, browser, errors) {
   assert(await page.locator('#platform-realty:focus[aria-selected=true]').count());
   assert(await page.locator('#yandex-feed-panel').isHidden());
   console.log(await msg.textContent(),errors.slice(0,2));
-  assert.match(await msg.innerText(),/Орион/);
+  await page.locator('#platform-url').waitFor();
+  await page.fill('#platform-url','https://test.abc-dev.ru/feed/complex/12/yandex.xml');
+  await page.click('#source-save');
+  await page.getByText(/Источник сохранён/).waitFor();
+  assert.equal(otherStatus.base,'https://test.abc-dev.ru/feed/complex/12/');
+  assert.equal(await page.locator('#yrl-form').isHidden(),true);
   await page.click('#platform-cian');
+  assert.equal(await page.getByRole('link',{name:/Валидатор Циан/}).getAttribute('href'),'https://www.cian.ru/nd/validator/');
+  await page.waitForFunction(()=>document.querySelector('#platform-url').value.endsWith('/12/cian.xml'));
   assert(await page.locator('#cian-form').isHidden());
   await page.click('#platform-realty');
   await page.selectOption('#project-select','orion');
@@ -200,7 +216,22 @@ async function test(page, browser, errors) {
   sourceXml=xml.replace(/<Id>\d+<\/Id>/,'<Id>unknown</Id>');
   await page.evaluate(()=>window.FeedRealty.open('orion','https://feed-api.indigo-dm.ru/data/projects/orion/avito.xml'));
   assert.match(await msg.textContent(),/unknown/);
-  assert(await page.locator('#yrl-form').isHidden());
+  assert(await page.locator('#yrl-form').isVisible());
+  const demo = JSON.parse(fs.readFileSync(path.join(__dirname,'assets/orion-yrl.json'),'utf8'));
+  demo.defaults={name:'Тестовый объект',city:'Тестовый город',region:'Область',complex:'555',address:'Улица'};
+  demo.dates=Object.fromEntries(Object.keys(demo.sections).map(s=>[s,{year:'2030',quarter:'2'}]));
+  Object.assign(otherStatus,{mapping:demo,locked:true,mapping_etag:'test-revision'});
+  sourceXml=xml;
+  await page.evaluate(()=>window.FeedRealty.open('novyy-gorizont','https://feed-api.indigo-dm.ru/data/projects/orion/avito.xml'));
+  assert.equal(await page.locator('#yrl-form [name=name]').inputValue(),'Тестовый объект');
+  assert.equal(await page.locator('#yrl-form [name=phone]').inputValue(),'');
+  assert.equal(await page.locator('#yrl-form [name=year]').first().inputValue(),'2030');
+  assert(await page.locator('#platform-url').isDisabled());
+  await page.fill('#yrl-form [name=phone]','+71234567890');
+  await page.fill('#yrl-form [name=company]','Тест');
+  const demoXml=fs.readFileSync(await (await download()).path(),'utf8');
+  assert(demoXml.includes('<building-name>Тестовый объект</building-name>'));
+  assert(!demoXml.includes('<locality-name>Ростов-на-Дону</locality-name>'));
   assert.deepEqual(errors,[]);
   console.log('YRL UI OK');
   await browser.close();

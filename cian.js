@@ -3,8 +3,8 @@
   const defaults = {name:'Орион',complex:'',phone:'+78633332002',address:'Ростов-на-Дону, пр. Стачки 231/2',cards:'hide'};
   const area = value => String(value || '').replace(',','.');
   const positive = v => /^\d+(\.\d+)?$/.test(v) && Number(v)>0;
-  const branded = url => new URL(url).pathname.startsWith('/media/projects/orion/images/');
-  function prepare(xml,mapping) {
+  const branded = (url,lotProject) => new URL(url).pathname.startsWith('/media/projects/'+lotProject+'/images/');
+  function prepare(xml,mapping,project) {
     const lots=[], counts=new Map(), seen=new Set(), errors=[];
     for (const {id,ad,fields:f,gallery} of window.FEED_STUDIO_YANDEX.records(xml)) {
       const row=mapping.lots[id];
@@ -27,7 +27,7 @@
       const urls=[...new Set(gallery.map(image=>image.url))];
       const plan=urls.includes(row.plan)?row.plan:'';
       counts.set(row.section,(counts.get(row.section)||0)+1);
-      lots.push({row,f,studio,rooms,square,living,kitchen,description,plan,photos:urls.filter(u=>u!==plan),
+      lots.push({project,row,f,studio,rooms,square,living,kitchen,description,plan,photos:urls.filter(u=>u!==plan),
         balconies:outdoor('Балкон',row.balconies),loggias:outdoor('Лоджия',row.loggias)});
     }
     if (errors.length) throw Error('Сборка остановлена. '+errors.slice(0,5).join('. '));
@@ -35,7 +35,7 @@
     return {lots,counts};
   }
   function gallery(lot,settings) {
-    const photos=lot.photos.filter(u=>settings.cards==='include'||!branded(u));
+    const photos=lot.photos.filter(u=>settings.cards==='include'||!branded(u,lot.project));
     return photos.slice(0,lot.plan?49:50);
   }
   function summary(settings,lots) {

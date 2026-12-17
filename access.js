@@ -40,7 +40,7 @@
   function loadApplication() {
     if (document.querySelector('script[data-feed-studio-app]')) return;
     var script = document.createElement('script');
-    script.src = 'app.js?v=20261217-cian';
+    script.src = 'app.js?v=20261217-maps';
     script.dataset.feedStudioApp = '1';
     document.body.appendChild(script);
   }

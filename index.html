@@ -9,7 +9,7 @@
   <meta name="description" content="Feed Studio — управление брендированными фидами объектов недвижимости">
   <title>Feed Studio — управление фидами</title>
   <link rel="icon" href="assets/indigo-logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="app.css?v=20261217-cian">
+  <link rel="stylesheet" href="app.css?v=20261217-maps">
 </head>
 <body class="access-locked">
   <section class="access-gate" id="access-gate" aria-labelledby="access-title">
@@ -139,6 +139,15 @@
             <button type="button" role="tab" id="platform-cian" aria-controls="cian-feed-panel" aria-selected="false" tabindex="-1">Циан <span>XML</span></button>
             <button type="button" role="tab" disabled aria-selected="false">Домклик <span>В планах</span></button>
           </div>
+          <details id="platform-sources" class="validation-summary" hidden>
+            <summary>Автосопоставление квартир · Азбука новостроек</summary>
+            <p class="section-copy">Вставьте одну ссылку Азбуки этого ЖК. По ней определим адреса Циан, Яндекс Недвижимости и Домклика. При обновлении объекта проверяем только недостающие соответствия. После первого сопоставления источник закрепляется за объектом.</p>
+            <form id="source-settings" class="platform-list">
+              <label>Ссылка на фид объекта<input id="platform-url" type="url" required placeholder="https://…abc-dev.ru/feed/complex/…/cian.xml"></label>
+              <button id="source-save" class="button button-secondary" type="submit">Сохранить источник</button>
+            </form>
+            <p id="source-info" role="status"></p>
+          </details>
           <article role="tabpanel" aria-labelledby="platform-direct" id="yandex-feed-panel">
             <div class="validation-heading">
               <div>
@@ -177,11 +186,15 @@
                 <label>Организация<input name="company" required pattern=".*\S.*"></label>
                 <label>Телефон<input name="phone" type="tel" required pattern=".*[0-9].*"></label>
                 <label>Сайт застройщика<input type="url" name="website" pattern="https?://.+"></label>
-                <label>Адрес в Ростове-на-Дону<input name="address" required pattern=".*\S.*"></label>
+                <label>Название ЖК<input name="name" required></label>
+                <label>Регион<input name="region" required></label>
+                <label>Город<input name="city" required></label>
+                <label>Район<input name="district"></label>
+                <label>Адрес<input name="address" required pattern=".*\S.*"></label>
                 <label>Электронная почта<input name="mail"></label>
               </div>
               <h3>Корпуса и сроки сдачи</h3>
-              <p class="section-copy">ID и сроки взяты из фида Яндекса от 17 декабря 2026 года. Проверьте их перед использованием. Недостающие значения можно оставить пустыми для пробной выгрузки.</p>
+              <p class="section-copy">ID и сроки берутся из данных объекта. Проверьте их перед использованием. Недостающие значения можно оставить пустыми для пробной выгрузки.</p>
               <div id="yrl-sections"></div>
               <div class="validation-summary" id="yrl-report" aria-live="polite"></div>
               <p class="section-copy" id="yrl-gallery" aria-live="polite"></p>
@@ -202,7 +215,7 @@
               <div><p class="eyebrow">Выгрузка по ссылке · XML 2.0</p><h2>Циан</h2>
                 <p>Квартиры, цены, описания и фотографии берутся из опубликованного фида объекта. Номера объявлений Циан сохраняются по исходному фиду «Азбуки новостроек».</p>
               </div>
-              <a class="button button-secondary" href="https://www.cian.ru/xml_import/doc/#newBuildingFlatSale" target="_blank" rel="noopener">Требования Циан ↗</a>
+              <a class="button button-secondary" href="https://www.cian.ru/nd/validator/" target="_blank" rel="noopener">Валидатор Циан ↗</a>
             </div>
             <p id="cian-message" class="validation-summary" role="status"></p>
             <div class="validation-summary" id="cian-public" hidden>
@@ -223,7 +236,7 @@
                 <label class="cian-address">Адрес<input name="address" required maxlength="250" pattern=".*\S.*"></label>
               </div>
               <h3>Корпуса</h3>
-              <p class="section-copy">В исходнике Циан ID ЖК и корпусов не указаны. Уточните их у площадки. Пустые ID пропускаются, названия передаются.</p>
+              <p class="section-copy">Недостающие ID ЖК и корпусов уточните у Циан. Пустые ID пропускаются, названия передаются.</p>
               <div id="cian-sections" class="yrl-grid"></div>
               <div class="validation-summary" id="cian-report" aria-live="polite"></div>
               <h3>Изображения</h3>
@@ -692,11 +705,11 @@
   </div>
   <dialog class="modal" id="yandex-image-picker" aria-labelledby="yandex-image-picker-title"><div id="yandex-image-gallery"></div></dialog>
   <script src="yandex-feed.js?v=20261217-platforms" defer></script>
-  <script src="cian.js?v=20261217-cian" defer></script>
-  <script src="yandex-realty.js?v=20261217-cian" defer></script>
+  <script src="cian.js?v=20261217-maps" defer></script>
+  <script src="yandex-realty.js?v=20261217-maps" defer></script>
   <script src="yandex-editor.js?v=20261214-yandex-image-integrity-1" defer></script>
   <script src="runtime-config.js?v=20261022-image-workflow-1" defer></script>
   <script src="access-config.js?v=20261022-image-workflow-1" defer></script>
-  <script src="access.js?v=20261217-cian" defer></script>
+  <script src="access.js?v=20261217-maps" defer></script>
 </body>
 </html>

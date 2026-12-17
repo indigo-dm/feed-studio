@@ -230,3 +230,9 @@ body.image-lightbox-open{overflow:hidden}
 @media(max-width:560px){.yrl-grid,#yrl-sections fieldset{grid-template-columns:minmax(0,1fr)}.platform-list .button{width:100%;white-space:normal}}
 
 .cian-address{grid-column:1/-1}#cian-sections{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}#cian-sections fieldset{min-width:0;margin:0;padding:12px;border:1px solid var(--line);border-radius:14px}#cian-sections legend{font-weight:800;font-size:13px;padding:0 4px}#cian-plan-first{white-space:normal;height:auto;min-height:42px}
+
+#platform-sources{margin:0 0 20px;overflow-wrap:anywhere}
+#platform-sources summary{cursor:pointer;font-weight:700;color:var(--ink)}
+#source-settings label{flex:1;min-width:min(100%,270px)}
+#source-settings input{width:100%}
+#source-info{margin:10px 0 0}
