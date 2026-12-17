@@ -167,5 +167,5 @@
     return { csv: [FIELDS].concat(rows).map(function (row) { return row.map(csvCell).join(','); }).join('\r\n') + '\r\n', offers: rows.length };
   }
 
-  window.FEED_STUDIO_YANDEX = { generate:generate, validateTemplate:validateTemplate, normalizeSettings:normalizeSettings, records:records, matches:matches, selectedImage:selectedImage };
+  window.FEED_STUDIO_YANDEX = { plainText:plainText, generate:generate, validateTemplate:validateTemplate, normalizeSettings:normalizeSettings, records:records, matches:matches, selectedImage:selectedImage };
 }());

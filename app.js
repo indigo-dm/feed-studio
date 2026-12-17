@@ -1541,7 +1541,11 @@
     $$('.view').forEach(function (section) {
       section.classList.toggle('active', section.id === 'view-' + view);
     });
-    var titles = { dashboard: 'Обзор', lots: 'Квартиры', images: 'Изображения', parameters: 'Параметры', promotions: 'Акции', assets: 'Материалы', preview: 'Предпросмотр' };
+    var titles = { dashboard: 'Обзор', platforms: 'Площадки', lots: 'Квартиры', images: 'Изображения', parameters: 'Параметры', promotions: 'Акции', assets: 'Материалы', preview: 'Предпросмотр' };
+    if (view === 'platforms') {
+      $('#platform-avito').href = $('#full-feed-link').href;
+      window.FeedRealty.open(state.project.slug, dataUrl(state.project.base) + '/avito.xml');
+    }
     $('#page-title').textContent = titles[view] || 'Управление фидом';
     window.location.hash = view;
     if (view === 'preview') renderPreview();
@@ -5062,6 +5066,7 @@
     });
     $('#accept-yandex-url').addEventListener('click', acceptYandexUrlSuggestion);
     $('#open-yandex-export').addEventListener('click', openYandexExport);
+    $('#platform-direct').addEventListener('click', openYandexExport);
     $('#yandex-export-form').addEventListener('submit', downloadYandexFeed);
     $('#close-yandex-export').addEventListener('click', closeYandexExport);
     $('#yandex-export-modal').addEventListener('click', function (event) { if (event.target === event.currentTarget) closeYandexExport(); });
@@ -5605,7 +5610,7 @@
       renderProjectOptions();
       bindStaticEvents();
       var requestedView = window.location.hash.replace('#', '');
-      state.activeView = ['dashboard', 'lots', 'images', 'parameters', 'promotions', 'assets', 'preview'].indexOf(requestedView) >= 0 ? requestedView : 'dashboard';
+      state.activeView = ['dashboard', 'platforms', 'lots', 'images', 'parameters', 'promotions', 'assets', 'preview'].indexOf(requestedView) >= 0 ? requestedView : 'dashboard';
       await loadProject(preferredProjectSlug());
     } catch (error) {
       document.querySelector('main').innerHTML = '<section class="panel empty-state"><div><h2>Кабинет временно недоступен</h2><p>' + esc(error.message) + '</p></div></section>';

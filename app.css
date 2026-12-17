@@ -201,3 +201,18 @@ body.image-lightbox-open{overflow:hidden}
 #yandex-image-picker{width:min(1000px,calc(100% - 40px));max-height:calc(100dvh - 40px);overflow:auto;overscroll-behavior:contain;border:0;margin:auto;padding:24px;color:var(--ink)}#yandex-image-picker::backdrop{background:rgba(13,21,54,.72);backdrop-filter:blur(4px)}#yandex-image-picker #yandex-image-gallery{border:0;padding:0;margin:0}.yandex-picker-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;position:sticky;top:-24px;padding:12px 0;background:#fff;z-index:1}.yandex-picker-heading h3{margin:0}#yandex-image-picker p{font-size:12px;line-height:1.55;color:var(--muted);margin:12px 0}@media(max-width:700px){#yandex-image-picker{width:calc(100% - 24px);max-height:calc(100dvh - 24px);padding:16px}.yandex-picker-heading{top:-16px;display:grid;gap:10px}.yandex-picker-heading .button{width:100%}}
 .yandex-image-choice .yandex-image-preview,.yandex-lot-tile .yandex-image-preview{display:grid;place-items:center;min-height:100px;margin:0;background:#f4f4fa}.yandex-image-retry{padding:10px;text-align:center;cursor:pointer;color:var(--green);font-size:11px}
 .yandex-image-pending{padding:10px;text-align:center;color:var(--muted);font-size:11px}
+
+/* Platform exports */
+.platform-list{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.platform-list span{font-size:13px;color:var(--muted)}
+#view-platforms a.button{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+#view-platforms .section-copy{font-size:13px;line-height:1.55;color:var(--muted)}
+#yrl-form h3{margin:22px 0 12px;font-size:17px}
+#yrl-form label{display:grid;gap:6px;min-width:0;font-size:12px;font-weight:700;color:var(--muted)}
+#yrl-form input,#yrl-form select{min-width:0;width:100%;font-size:14px}
+.yrl-grid,#yrl-sections fieldset{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#yrl-sections fieldset{grid-template-columns:1fr 1.5fr .8fr .7fr;min-width:0;margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:14px}
+#yrl-sections legend{font-weight:800;font-size:14px;padding:0 6px}
+#yrl-report.yrl-warning{background:#fff7e6;color:#805000;border-color:#f5dcaa}
+@media(max-width:850px){.yrl-grid,#yrl-sections fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.yrl-grid,#yrl-sections fieldset{grid-template-columns:minmax(0,1fr)}.platform-list .button{width:100%;white-space:normal}}
