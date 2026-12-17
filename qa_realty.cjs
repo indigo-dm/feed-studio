@@ -63,6 +63,14 @@ async function test(page, browser, errors) {
     });
   },{input,output});
   assert(await checkGallery(xml,data));
+  await page.click('#yrl-plan-first');
+  const reordered = await download();
+  if (output) await reordered.saveAs(output+'.plan-first.xml');
+  const withPlan = fs.readFileSync(await reordered.path(),'utf8');
+  const galleries = text => text.split('</offer>').slice(0,-1).map(s=>s.match(/<image\b[^>]*>[^<]*<\/image>/g));
+  const expected = galleries(data).map(images=>images.sort((a,b)=>Number(b.includes('tag="plan"'))-Number(a.includes('tag="plan"'))));
+  assert.equal(expected.filter(images=>images[0].includes('tag="plan"')).length,158);
+  assert.deepEqual(galleries(withPlan),expected);
   assert(data.includes('<renovation>без отделки</renovation>'));
   assert(data.includes('<window-view>во двор и на улицу</window-view>'));
   assert(!data.includes('<rutube-video-review-url>'));
@@ -75,16 +83,18 @@ async function test(page, browser, errors) {
   await page.locator('#yrl-form').waitFor();
   assert.match(await page.locator('#yrl-report').innerText(),/заполнены/);
   const second=fs.readFileSync(await (await download()).path(),'utf8');
+  assert.deepEqual(galleries(second),expected);
   assert.equal((second.match(/<building-state>unfinished/g)||[]).length,158);
   assert.equal((second.match(/<yandex-house-id>123456/g)||[]).length,56);
   // Change the published selection while the export form is already open.
   sourceXml = xml.replace(/<Ad>[\s\S]*?<\/Ad>/,'').replace(/<Images>[\s\S]*?<\/Images>/,
     '<Images><Image url="https://example.test/second.jpg"/><Image url="https://example.test/promo-new.jpg"/></Images>');
   const changed=fs.readFileSync(await (await download()).path(),'utf8');
-  assert(await checkGallery(sourceXml,changed));
+  assert.deepEqual(galleries(changed)[0].map(s=>s.match(/>([^<]+)/)[1]),['https://example.test/second.jpg','https://example.test/promo-new.jpg']);
   assert.equal((changed.match(/<offer /g)||[]).length,157);
   assert(!changed.split('</offer>')[0].includes('tag="plan"'));
   sourceXml=xml;
+  await page.click('#yrl-plan-first');
   assert(await checkGallery(xml,fs.readFileSync(await (await download()).path(),'utf8')));
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

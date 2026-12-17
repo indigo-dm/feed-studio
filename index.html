@@ -178,7 +178,10 @@
               <p class="section-copy">ID и сроки взяты из фида Яндекса от 17 декабря 2026 года. Проверьте их перед использованием. Недостающие значения можно оставить пустыми для пробной выгрузки.</p>
               <div id="yrl-sections"></div>
               <div class="validation-summary" id="yrl-report" aria-live="polite"></div>
-              <p class="section-copy" id="yrl-gallery"></p>
+              <p class="section-copy" id="yrl-gallery" aria-live="polite"></p>
+              <div class="platform-list">
+                <button class="button button-secondary" type="button" id="yrl-plan-first" style="white-space:normal;height:auto;min-height:42px">Поставить планировку первой картинкой</button>
+              </div>
               <p id="yrl-error" role="alert" hidden></p>
               <div class="platform-list">
                 <button class="button button-primary" type="submit">Скачать пробный YRL</button>
@@ -637,10 +640,10 @@
   </div>
   <dialog class="modal" id="yandex-image-picker" aria-labelledby="yandex-image-picker-title"><div id="yandex-image-gallery"></div></dialog>
   <script src="yandex-feed.js?v=20261217-platforms" defer></script>
-  <script src="yandex-realty.js?v=20261217-object-settings" defer></script>
+  <script src="yandex-realty.js?v=20261217-plan-first" defer></script>
   <script src="yandex-editor.js?v=20261214-yandex-image-integrity-1" defer></script>
   <script src="runtime-config.js?v=20261022-image-workflow-1" defer></script>
   <script src="access-config.js?v=20261022-image-workflow-1" defer></script>
-  <script src="access.js?v=20261217-platforms" defer></script>
+  <script src="access.js?v=20261217-load-timeout" defer></script>
 </body>
 </html>

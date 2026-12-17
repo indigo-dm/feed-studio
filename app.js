@@ -218,47 +218,58 @@
     });
   }
 
-  async function requestJsonTarget(url, cacheMode) {
-    var target = absoluteUrl(url);
-    var lastError = null;
-    for (var attempt = 0; attempt < 2; attempt += 1) {
-      var requestUrl = attempt ? appendQuery(target, '_retry', Date.now()) : target;
-      try {
-        var response = await fetch(requestUrl, {
-          cache: cacheMode || 'no-store',
-          credentials: 'omit',
-          redirect: 'follow'
-        });
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        var source = await response.text();
-        if (source.charCodeAt(0) === 0xFEFF) source = source.slice(1);
-        if (!source.trim()) throw new Error('пустой ответ');
-        try {
-          return JSON.parse(source);
-        } catch (parseError) {
-          throw new Error('ответ не является JSON');
-        }
-      } catch (error) {
-        lastError = error;
-      }
-    }
-    throw lastError || new Error('неизвестная ошибка');
+  async function requestJsonTarget(url, cacheMode, signal) {
+    var response = await fetch(url, {
+      cache: cacheMode || 'no-store', credentials: 'omit', redirect: 'follow', signal: signal
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    var source = await response.text();
+    if (!source.trim()) throw new Error('пустой ответ');
+    try { return JSON.parse(source.replace(/^\uFEFF/, '')); }
+    catch (error) { throw new Error('ответ не является JSON'); }
   }
 
   async function requestJson(url, label, backupUrl, cacheMode) {
+    var target = absoluteUrl(url);
+    var mirror = target.replace(/^https:\/\/feed-api\.indigo-dm\.ru\/data\//, 'https://indigo-feed-studio-gateway.pages.dev/data/');
+    if (mirror === target) mirror = appendQuery(target, '_retry', Date.now());
+    // Both live endpoints read the same storage. Only use the GitHub snapshot if both fail.
+    var live = new AbortController();
+    var deadline = setTimeout(function () { live.abort(); }, 15000);
+    var startMirror;
+    var delayed = new Promise(function (resolve) { startMirror = resolve; });
+    var timer = setTimeout(startMirror, 4000);
     try {
-      return await requestJsonTarget(url, cacheMode);
-    } catch (primaryError) {
-      if (backupUrl) {
-        try {
-          return await requestJsonTarget(backupUrl, cacheMode);
-        } catch (backupError) {
-          throw new Error('Не удалось загрузить ' + label + ': ' + primaryError.message +
-            '. Резервный источник: ' + backupError.message);
-        }
-      }
-      throw new Error('Не удалось загрузить ' + label + ': ' + primaryError.message);
+      var first = requestJsonTarget(target, cacheMode, live.signal).catch(function (error) {
+        startMirror();
+        throw error;
+      });
+      return await Promise.any([first, delayed.then(function () {
+        return requestJsonTarget(mirror, cacheMode, live.signal);
+      })]);
+    } catch (error) {
+      if (!backupUrl) throw new Error('Не удалось загрузить ' + label);
+    } finally {
+      clearTimeout(timer);
+      clearTimeout(deadline);
+      live.abort();
     }
+    var backup = new AbortController();
+    var limit = setTimeout(function () { backup.abort(); }, 15000);
+    try {
+      return await requestJsonTarget(absoluteUrl(backupUrl), cacheMode, backup.signal);
+    } catch (error) {
+      throw new Error('Не удалось загрузить ' + label + ' с основного и резервного адресов. ' +
+        (backup.signal.aborted ? 'Время ожидания истекло.' : error.message));
+    } finally {
+      clearTimeout(limit);
+    }
+  }
+
+  function showLoadFailure(error) {
+    setProjectLoading(false);
+    document.querySelector('main').innerHTML = '<section class="panel empty-state"><div><h2>Кабинет временно недоступен</h2><p>' + esc(error.message) + '</p><button type="button" class="button button-primary" id="retry-load">Повторить загрузку</button></div></section>';
+    $('#retry-load').onclick = function () { window.location.reload(); };
   }
 
   async function loadRegistry() {
@@ -5513,7 +5524,7 @@
       pollValidationStatus();
     } catch (error) {
       if (loadToken !== state.projectLoadToken) return;
-      document.querySelector('main').innerHTML = '<section class="panel empty-state"><div><h2>Кабинет временно недоступен</h2><p>' + esc(error.message) + '</p></div></section>';
+      showLoadFailure(error);
     } finally {
       if (loadToken === state.projectLoadToken) setProjectLoading(false);
     }
@@ -5613,7 +5624,7 @@
       state.activeView = ['dashboard', 'platforms', 'lots', 'images', 'parameters', 'promotions', 'assets', 'preview'].indexOf(requestedView) >= 0 ? requestedView : 'dashboard';
       await loadProject(preferredProjectSlug());
     } catch (error) {
-      document.querySelector('main').innerHTML = '<section class="panel empty-state"><div><h2>Кабинет временно недоступен</h2><p>' + esc(error.message) + '</p></div></section>';
+      showLoadFailure(error);
     }
   }
 

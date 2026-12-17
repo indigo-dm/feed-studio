@@ -97,7 +97,9 @@
       for (const [name,value] of [['area',square],['living-space',living],['kitchen-space',kitchen]]) {
         if (value) fields(put(offer,name), {value,unit:'кв. м'});
       }
-      for (const url of images) {
+      const position = settings.planFirst ? images.indexOf(row.plan) : -1;
+      const ordered = position > 0 ? [row.plan, ...images.slice(0,position), ...images.slice(position+1)] : images;
+      for (const url of ordered) {
         const image = put(offer,'image',url);
         if (url === row.plan) image.setAttribute('tag','plan');
       }
@@ -113,7 +115,7 @@
   }
 
   function readSettings() {
-    const result = {sections:{}};
+    const result = {sections:{},planFirst:active.planFirst};
     for (const key of Object.keys(defaults)) result[key] = form.elements.namedItem(key).value.trim();
     for (const group of form.querySelectorAll('fieldset')) {
       result.sections[group.dataset.section] = Object.fromEntries(
@@ -136,14 +138,17 @@
     const lots = active.data.lots;
     const missing = lots.filter(lot => !lot.images.includes(lot.row.plan)).length;
     const later = lots.filter(lot => lot.images.indexOf(lot.row.plan) > 0).length;
+    byId('yrl-plan-first').textContent = settings.planFirst ? 'Вернуть порядок изображений объекта' : 'Поставить планировку первой картинкой';
     byId('yrl-gallery').textContent = 'Изображений в выгрузке: ' + lots.reduce((n,lot)=>n+lot.images.length,0) +
-      '. Порядок сохранён как в фиде объекта.' +
-      (later ? ' Яндекс рекомендует ставить планировку первой. У ' + later + ' квартир исходная планировка стоит дальше в галерее.' : '') +
+      (settings.planFirst ? '. Только в YRL исходная планировка будет первой у ' + (lots.length-missing) + ' из ' + lots.length + ' квартир. Порядок остальных изображений сохранён.' :
+        '. Порядок сохранён как в фиде объекта.' +
+        (later ? ' Яндекс рекомендует ставить планировку первой. У ' + later + ' квартир исходная планировка стоит дальше в галерее.' : '')) +
       (missing ? ' Без исходной планировки: ' + missing + '. Скрытые фото не возвращаем.' : '');
     return settings;
   }
 
   function render(data, mapping, saved) {
+    active.planFirst = saved?.planFirst === true;
     for (const [key,value] of Object.entries(defaults)) form.elements.namedItem(key).value = saved?.[key] ?? value;
     const container = byId('yrl-sections');
     container.replaceChildren();
@@ -205,6 +210,11 @@
     }
   }
 
+  byId('yrl-plan-first').onclick = () => {
+    active.planFirst = !active.planFirst;
+    summary();
+    byId('yrl-store').textContent = 'Изменения не сохранены';
+  };
   form.addEventListener('input', () => {
     summary();
     byId('yrl-store').textContent = 'Изменения не сохранены';
