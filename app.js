@@ -1544,7 +1544,7 @@
     $('#preview-lot').focus();
   }
 
-  var realtyLoaded = false;
+  var loadedPlatforms = new Set();
   function selectPlatform(selected) {
     $$('.platform-tabs [role="tab"]:enabled').forEach(function (tab) {
       var active = tab === selected;
@@ -1552,9 +1552,10 @@
       tab.tabIndex = active ? 0 : -1;
       document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
     });
-    if (selected.id === 'platform-realty' && !realtyLoaded) {
-      realtyLoaded = true;
-      window.FeedRealty.open(state.project.slug, dataUrl(state.project.base) + '/avito.xml');
+    var module = {'platform-realty':window.FeedRealty,'platform-cian':window.FeedCian}[selected.id];
+    if (module && !loadedPlatforms.has(selected.id)) {
+      loadedPlatforms.add(selected.id);
+      module.open(state.project.slug, dataUrl(state.project.base) + '/avito.xml');
     }
   }
 
@@ -1568,7 +1569,7 @@
     });
     var titles = { dashboard: 'Обзор', platforms: 'Площадки', lots: 'Квартиры', images: 'Изображения', parameters: 'Параметры', promotions: 'Акции', assets: 'Материалы', preview: 'Предпросмотр' };
     if (view === 'platforms') {
-      realtyLoaded = false;
+      loadedPlatforms.clear();
       selectPlatform($('.platform-tabs [aria-selected="true"]'));
     }
     $('#page-title').textContent = titles[view] || 'Управление фидом';

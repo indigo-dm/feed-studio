@@ -9,7 +9,7 @@
   <meta name="description" content="Feed Studio — управление брендированными фидами объектов недвижимости">
   <title>Feed Studio — управление фидами</title>
   <link rel="icon" href="assets/indigo-logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="app.css?v=20261217-tabs">
+  <link rel="stylesheet" href="app.css?v=20261217-cian">
 </head>
 <body class="access-locked">
   <section class="access-gate" id="access-gate" aria-labelledby="access-title">
@@ -136,7 +136,7 @@
           <div class="platform-tabs" role="tablist" aria-label="Каналы выгрузки">
             <button type="button" role="tab" id="platform-direct" aria-controls="yandex-feed-panel" aria-selected="true">Яндекс Директ <span>CSV</span></button>
             <button type="button" role="tab" id="platform-realty" aria-controls="realty-feed-panel" aria-selected="false" tabindex="-1">Яндекс Недвижимость <span>YRL</span></button>
-            <button type="button" role="tab" disabled aria-selected="false">Циан <span>В планах</span></button>
+            <button type="button" role="tab" id="platform-cian" aria-controls="cian-feed-panel" aria-selected="false" tabindex="-1">Циан <span>XML</span></button>
             <button type="button" role="tab" disabled aria-selected="false">Домклик <span>В планах</span></button>
           </div>
           <article role="tabpanel" aria-labelledby="platform-direct" id="yandex-feed-panel">
@@ -194,6 +194,51 @@
                 <button class="button button-secondary" type="submit">Скачать пробный YRL</button>
                 <button class="button button-secondary" type="button" id="yrl-save">Сохранить в браузере</button>
                 <span id="yrl-store" role="status">Настройки хранятся только в этом браузере</span>
+              </div>
+            </form>
+          </article>
+          <article role="tabpanel" aria-labelledby="platform-cian" id="cian-feed-panel" hidden>
+            <div class="validation-heading">
+              <div><p class="eyebrow">Выгрузка по ссылке · XML 2.0</p><h2>Циан</h2>
+                <p>Квартиры, цены, описания и фотографии берутся из опубликованного фида объекта. Номера объявлений Циан сохраняются по исходному фиду «Азбуки новостроек».</p>
+              </div>
+              <a class="button button-secondary" href="https://www.cian.ru/xml_import/doc/#newBuildingFlatSale" target="_blank" rel="noopener">Требования Циан ↗</a>
+            </div>
+            <p id="cian-message" class="validation-summary" role="status"></p>
+            <div class="validation-summary" id="cian-public" hidden>
+              <strong>Постоянная ссылка</strong>
+              <p id="cian-status" role="status"></p>
+              <div class="platform-list" id="cian-links" hidden>
+                <a id="cian-link" target="_blank" rel="noopener"></a>
+                <button class="button button-secondary" id="cian-copy" type="button">Копировать ссылку</button>
+              </div>
+              <p class="section-copy">После первого формирования XML обновляется вместе с фидом объекта. Изменения настроек Циан применяются по кнопке обновления ссылки.</p>
+            </div>
+            <form id="cian-form" hidden>
+              <h3>Жилой комплекс и контакты</h3>
+              <div class="yrl-grid">
+                <label>Название ЖК<input name="name" required pattern=".*\S.*" maxlength="120"></label>
+                <label>ID ЖК в Циан<input name="complex" inputmode="numeric" pattern="[1-9][0-9]{0,9}" placeholder="Уточнить"></label>
+                <label>Телефон для Циан<input type="tel" name="phone" required pattern="\+7[0-9]{10}" title="+7 и десять цифр"></label>
+                <label class="cian-address">Адрес<input name="address" required maxlength="250" pattern=".*\S.*"></label>
+              </div>
+              <h3>Корпуса</h3>
+              <p class="section-copy">В исходнике Циан ID ЖК и корпусов не указаны. Уточните их у площадки. Пустые ID пропускаются, названия передаются.</p>
+              <div id="cian-sections" class="yrl-grid"></div>
+              <div class="validation-summary" id="cian-report" aria-live="polite"></div>
+              <h3>Изображения</h3>
+              <div class="yrl-grid">
+                <label>Брендированные карточки<select name="cards"><option value="hide">Исключить из Циан</option><option value="include">Оставить в галерее</option></select></label>
+              </div>
+              <p class="section-copy">Циан ограничивает рекламные изображения. Планировка выводится отдельно, первой или второй. Остальные фото сохраняют порядок объекта.</p>
+              <p id="cian-gallery" class="section-copy" aria-live="polite"></p>
+              <div class="platform-list"><button class="button button-secondary" type="button" id="cian-plan-first"></button></div>
+              <p id="cian-error" role="alert" hidden></p>
+              <div class="platform-list">
+                <button class="button button-primary" type="button" id="cian-publish" disabled>Сформировать по ссылке</button>
+                <button class="button button-secondary" type="submit">Скачать пробный XML</button>
+                <button class="button button-secondary" type="button" id="cian-save">Сохранить в браузере</button>
+                <span id="cian-store" role="status"></span>
               </div>
             </form>
           </article>
@@ -647,10 +692,11 @@
   </div>
   <dialog class="modal" id="yandex-image-picker" aria-labelledby="yandex-image-picker-title"><div id="yandex-image-gallery"></div></dialog>
   <script src="yandex-feed.js?v=20261217-platforms" defer></script>
-  <script src="yandex-realty.js?v=20261217-tabs" defer></script>
+  <script src="cian.js?v=20261217-cian" defer></script>
+  <script src="yandex-realty.js?v=20261217-cian" defer></script>
   <script src="yandex-editor.js?v=20261214-yandex-image-integrity-1" defer></script>
   <script src="runtime-config.js?v=20261022-image-workflow-1" defer></script>
   <script src="access-config.js?v=20261022-image-workflow-1" defer></script>
-  <script src="access.js?v=20261217-tabs" defer></script>
+  <script src="access.js?v=20261217-cian" defer></script>
 </body>
 </html>

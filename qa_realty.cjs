@@ -25,6 +25,17 @@ async function test(page, browser, errors) {
   let sourceXml = xml;
   await page.route(api+'projects/orion/avito.xml',r=>r.fulfill({headers:{...headers,ETag:'W/"abc"','Access-Control-Expose-Headers':'ETag'},body:sourceXml,contentType:'application/xml'}));
   let published={configured:false}, writes=0, payload;
+  let cian={configured:false},cianWrites=0;
+  await page.route('https://feed-api.indigo-dm.ru/cian-feed?project=orion',r=>{
+    if(r.request().method()==='POST'){
+      const body=r.request().postDataJSON();
+      if(output && !cianWrites)fs.writeFileSync(output+'.cian.request.json',JSON.stringify(body));
+      const revision=String(++cianWrites);
+      cian={configured:true,url:api+'projects/orion/cian.xml',revision,manual_revision:revision,
+        settings:body.settings,offers:body.offers,generated_at:new Date().toISOString(),source_fresh:true};
+    }
+    return r.fulfill({headers,json:cian});
+  });
   await page.route('https://feed-api.indigo-dm.ru/yandex-realty?project=orion',r=>{
     if (r.request().method()==='POST') {
       payload=r.request().postDataJSON();
@@ -47,6 +58,9 @@ async function test(page, browser, errors) {
   assert(await page.locator('#yandex-feed-panel').isHidden());
   console.log(await msg.textContent(),errors.slice(0,2));
   assert.match(await msg.innerText(),/Орион/);
+  await page.click('#platform-cian');
+  assert(await page.locator('#cian-form').isHidden());
+  await page.click('#platform-realty');
   await page.selectOption('#project-select','orion');
   await page.waitForFunction(()=>document.querySelector('#yrl-message').textContent.includes('158') || document.querySelector('#yrl-message').textContent.includes('остановлена'));
   console.log(await msg.innerText(),await page.locator('#yrl-report').textContent());
@@ -56,6 +70,39 @@ async function test(page, browser, errors) {
     const [file]=await Promise.all([page.waitForEvent('download'),page.click('#yrl-form button[type=submit]')]);
     return file;
   };
+  await page.click('#platform-cian');
+  await page.locator('#cian-form').waitFor();
+  assert.equal(await page.locator('#cian-sections fieldset').count(),4);
+  assert(await page.locator('#realty-feed-panel').isHidden());
+  if(output)await page.locator('#view-platforms').screenshot({path:output+'.cian.png'});
+  const cianFile=async()=>{
+    const [file]=await Promise.all([page.waitForEvent('download'),page.click('#cian-form button[type=submit]')]);
+    return fs.readFileSync(await file.path(),'utf8');
+  };
+  const sample=await cianFile();
+  if(output)fs.writeFileSync(output+'.cian.xml',sample);
+  assert.equal(cianWrites,0);
+  assert.equal((sample.match(/<object>/g)||[]).length,158);
+  assert.equal((sample.match(/<FlatRoomsCount>9</g)||[]).length,4);
+  assert.equal((sample.match(/<IsDefault>true</g)||[]).length,158);
+  assert(!sample.includes('/media/projects/orion/images/'));
+  await page.click('#cian-publish');
+  await page.locator('#cian-link').waitFor();
+  assert.equal(writes,0);
+  assert.equal(cianWrites,1);
+  await page.locator('#cian-form [name=complex]').fill('12345');
+  await page.selectOption('#cian-form [name=cards]','include');
+  await page.click('#cian-plan-first');
+  await page.click('#cian-save');
+  await page.click('#platform-realty');
+  assert.equal(await page.locator('#yrl-form [name=complex]').inputValue(),'4002877');
+  await page.click('#platform-cian');
+  const alternate=await cianFile();
+  assert(alternate.includes('<JKSchema><Id>12345</Id>'));
+  assert(alternate.includes('/media/projects/orion/images/'));
+  assert.equal((alternate.match(/<IsDefault>true</g)||[]).length,158);
+  assert.equal((alternate.match(/<LayoutPhoto><FullUrl>[^<]+<\/FullUrl><IsDefault>false/g)||[]).length,158);
+  await page.click('#platform-realty');
   const file=await download();
   if (output) await file.saveAs(output);
   const data=fs.readFileSync(await file.path(),'utf8');
@@ -105,7 +152,7 @@ async function test(page, browser, errors) {
   assert(data.includes('<renovation>без отделки</renovation>'));
   assert(data.includes('<window-view>во двор и на улицу</window-view>'));
   assert(!data.includes('<rutube-video-review-url>'));
-  const empty=page.locator('input[name=house]:placeholder-shown');
+  const empty=page.locator('#yrl-form input[name=house]:placeholder-shown');
   await empty.fill('123456');
   await page.click('#platform-direct');
   assert(await page.locator('#yrl-form').isHidden());
@@ -139,6 +186,11 @@ async function test(page, browser, errors) {
   await page.click('#yrl-plan-first');
   assert(await checkGallery(xml,fs.readFileSync(await (await download()).path(),'utf8')));
   await page.setViewportSize({width:390,height:844});
+  await page.click('#platform-cian');
+  await page.locator('#cian-form').waitFor();
+  assert.equal(await page.locator('#cian-form [name=complex]').inputValue(),'12345');
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  if(output)await page.locator('#view-platforms').screenshot({path:output+'.cian-mobile.png'});
   await page.click('#platform-direct');
   assert.equal(await page.locator('[role=tabpanel]:visible').count(),1);
   if (output) await page.locator('#view-platforms').screenshot({path:output+'.mobile.png'});
