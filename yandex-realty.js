@@ -212,14 +212,51 @@
     const root = window.FEED_STUDIO_RUNTIME?.serviceRoot;
     const token = window.FEED_STUDIO_CREDENTIAL?.get();
     if (!token || !root) throw Error('Для работы со ссылкой войдите в Feed Studio повторно.');
-    const response = await fetch(root.replace(/\/$/,'')+(dom ? '/domclick-feed' : cian ? '/cian-feed' : '/yandex-realty')+'?project='+encodeURIComponent(session.slug),{
-      cache:'no-store',signal:AbortSignal.any([session.controller.signal,AbortSignal.timeout(body?60000:15000)]),
-      headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},
-      method:body?'POST':'GET',body:body?JSON.stringify(body):undefined
-    });
-    const result = await response.json();
-    if (!response.ok || typeof result.configured !== 'boolean') throw Error(result.error || 'Сервис ссылок недоступен.');
-    return result;
+    const primary = root.replace(/\/$/,'');
+    const mirror = 'https://indigo-feed-studio-gateway.pages.dev';
+    const path = (dom ? '/domclick-feed' : cian ? '/cian-feed' : '/yandex-realty')+'?project='+encodeURIComponent(session.slug);
+    const payload = body && JSON.stringify(body);
+    const signal = session.controller.signal;
+    async function send(host, write=false) {
+      signal.throwIfAborted();
+      let response, result;
+      try {
+        response = await fetch(host+path,{
+          redirect:'error',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(write?60000:15000)]),
+          headers:{Authorization:'Bearer '+token,...(write?{'Content-Type':'application/json'}:{})},
+          method:write?'POST':'GET',body:write?payload:undefined
+        });
+        result = await response.json();
+      } catch {
+        signal.throwIfAborted();
+      }
+      if (response?.ok && typeof result?.configured==='boolean') return result;
+      if (response && !response.ok && response.status<500)
+        throw Error(result?.error || 'Сервис вернул HTTP '+response.status+'.');
+      throw Object.assign(Error('Сервис ссылок временно недоступен.'),{transport:true});
+    }
+    try { return await send(primary,!!body); }
+    catch (error) {
+      if (!error.transport || primary!=='https://feed-api.indigo-dm.ru' || body?.action) throw error;
+    }
+    if (!body) return send(mirror);
+    // A lost response can follow a successful write. Reconcile before replaying the same CAS.
+    const uncertain = Object.assign(Error('Не удалось подтвердить сохранение. Откройте раздел заново и проверьте состояние ссылки.'),{uncertain:true});
+    for (let attempt=0;attempt<2;attempt++) {
+      let current;
+      try { current = await send(mirror); }
+      catch { signal.throwIfAborted(); throw uncertain; }
+      if ((current.revision||'')!==body.revision) {
+        if (current.configured && current.source_fresh && current.manual_revision &&
+            current.manual_revision!==session.status?.manual_revision && current.offers===body.offers &&
+            JSON.stringify(current.settings)===JSON.stringify(body.settings)) return current;
+        throw Error('Фид уже обновился. Откройте раздел заново.');
+      }
+      if ((current.mapping_etag||'')!==body.mapping_etag) throw Error('Соответствия изменились. Откройте раздел заново.');
+      if (attempt) throw uncertain;
+      try { return await send(mirror,true); }
+      catch (error) { if (!error.transport) throw error; }
+    }
   }
 
   function showStatus(session, status) {
@@ -261,7 +298,7 @@
       e.preventDefault();
       if (session!==active || !config || config.locked) return;
       const match=sourceInput.value.trim().match(/^(https:\/\/[a-z0-9-]+\.abc-dev\.ru\/feed\/complex\/[1-9]\d*\/)(?:avito|cian|yandex|domclick)\.xml$/);
-      if (!match) {sourceInfo.textContent='Укажите ссылку Азбуки вида https://имя.abc-dev.ru/feed/complex/40/cian.xml';return;}
+      if (!match) {sourceInfo.textContent='Ссылка не подходит для автосопоставления. Проверьте источник и адрес XML-фида объекта.';return;}
       const button=byId('source-save');
       button.disabled=true;
       try {
@@ -319,7 +356,7 @@
       if (!mapping || !Object.keys(mapping.lots).length) {
         message.textContent=!session.config ? statusBox.textContent : session.config.base ?
           'Ожидаем сопоставления. Обновите исходный фид и откройте раздел заново.' :
-          'Укажите ссылку на фид Азбуки в настройках автосопоставления выше.';
+          'Укажите ссылку на исходный фид в настройках автосопоставления выше.';
         return;
       }
       byId('yrl-public').hidden=false;
@@ -396,7 +433,8 @@
       if (!form.closest('[role=tabpanel]').hidden && form.closest('.view.active')) byId('yrl-public').scrollIntoView({block:'center'});
     } catch (error) {
       if (active !== session) return;
-      errorBox.textContent = 'Файл не сформирован. ' + error.message;
+      errorBox.textContent = error.uncertain ? error.message : 'Файл не сформирован. ' +
+        (error.message==='Failed to fetch' ? 'Не удалось загрузить данные объекта. Повторите попытку.' : error.message);
       errorBox.hidden = false;
     } finally {
       if (active === session) {

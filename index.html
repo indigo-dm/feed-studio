@@ -140,10 +140,10 @@
             <button type="button" role="tab" id="platform-domclick" aria-controls="domclick-feed-panel" aria-selected="false" tabindex="-1">Домклик <span>XML</span></button>
           </div>
           <details id="platform-sources" class="validation-summary" hidden>
-            <summary>Автосопоставление квартир · Азбука новостроек</summary>
-            <p class="section-copy">Вставьте одну ссылку Азбуки этого ЖК. По ней определим адреса Циан, Яндекс Недвижимости и Домклика. При обновлении объекта проверяем только недостающие соответствия. После первого сопоставления источник закрепляется за объектом.</p>
+            <summary>Автосопоставление квартир</summary>
+            <p class="section-copy">Укажите ссылку на исходный фид ЖК. Если источник поддерживает автосопоставление, определим адреса фидов для Циан, Яндекс Недвижимости и Домклика. При обновлении объекта проверяем только недостающие соответствия. После первого сопоставления источник закрепляется за объектом.</p>
             <form id="source-settings" class="platform-list">
-              <label>Ссылка на фид объекта<input id="platform-url" type="url" required placeholder="https://…abc-dev.ru/feed/complex/…/cian.xml"></label>
+              <label>Ссылка на фид объекта<input id="platform-url" type="url" required placeholder="https://…/feed/complex/…/cian.xml"></label>
               <button id="source-save" class="button button-secondary" type="submit">Сохранить источник</button>
             </form>
             <p id="source-info" role="status"></p>
@@ -213,7 +213,7 @@
           <article role="tabpanel" aria-labelledby="platform-cian" id="cian-feed-panel" hidden>
             <div class="validation-heading">
               <div><p class="eyebrow">Выгрузка по ссылке · XML 2.0</p><h2>Циан</h2>
-                <p>Квартиры, цены, описания и фотографии берутся из опубликованного фида объекта. Номера объявлений Циан сохраняются по исходному фиду «Азбуки новостроек».</p>
+                <p>Квартиры, цены, описания и фотографии берутся из опубликованного фида объекта. Номера объявлений Циан сохраняются по исходному фиду Циан.</p>
               </div>
               <a class="button button-secondary" href="https://www.cian.ru/nd/validator/" target="_blank" rel="noopener">Валидатор Циан ↗</a>
             </div>
@@ -258,7 +258,7 @@
           <article role="tabpanel" aria-labelledby="platform-domclick" id="domclick-feed-panel" hidden>
             <div class="validation-heading">
               <div><p class="eyebrow">Выгрузка по ссылке · XML</p><h2>Домклик</h2>
-                <p>Квартиры, цены, описания и фотографии берутся из опубликованного фида объекта. Квартиры сопоставляются с фидом Домклика из Азбуки и реестром ДОМ.РФ.</p>
+                <p>Квартиры, цены, описания и фотографии берутся из опубликованного фида объекта. Квартиры сопоставляются с исходным фидом Домклика и реестром ДОМ.РФ.</p>
               </div>
               <a class="button button-secondary" href="https://domclick.ru/validation/validator" target="_blank" rel="noopener">Валидатор Домклика ↗</a>
             </div>
@@ -766,7 +766,7 @@
   <script src="yandex-feed.js?v=20261217-platforms" defer></script>
   <script src="cian.js?v=20261217-domrf-1" defer></script>
   <script src="domclick.js?v=20261217-domrf-1" defer></script>
-  <script src="yandex-realty.js?v=20261217-domrf-1" defer></script>
+  <script src="yandex-realty.js?v=20261217-recovery-1" defer></script>
   <script src="yandex-editor.js?v=20261214-yandex-image-integrity-1" defer></script>
   <script src="runtime-config.js?v=20261022-image-workflow-1" defer></script>
   <script src="access-config.js?v=20261022-image-workflow-1" defer></script>

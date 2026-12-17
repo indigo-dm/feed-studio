@@ -25,11 +25,19 @@ async function test(page, browser, errors) {
   let sourceXml = xml;
   await page.route(api+'projects/orion/avito.xml',r=>r.fulfill({headers:{...headers,ETag:'W/"abc"','Access-Control-Expose-Headers':'ETag'},body:sourceXml,contentType:'application/xml'}));
   let published={configured:false}, writes=0, payload;
-  let domPayload;
-  await page.route('https://feed-api.indigo-dm.ru/domclick-feed?project=orion',r=>{
+  let domPayload, primaryWrites=0, mirrorWrites=0, checks=0;
+  await page.route(/^https:\/\/(feed-api\.indigo-dm\.ru|indigo-feed-studio-gateway\.pages\.dev)\/domclick-feed\?project=orion$/,r=>{
+    const mirror=r.request().url().includes('pages.dev');
+    if(mirror && r.request().method()==='GET') checks++;
     if(r.request().method()==='POST') {
+      if(!mirror) {
+        primaryWrites++;
+        return r.fulfill({headers,status:502,body:'Bad gateway'});
+      }
+      mirrorWrites++;
       domPayload=r.request().postDataJSON();
       if(output)fs.writeFileSync(output+'.domclick.request.json',JSON.stringify(domPayload));
+      return r.abort('failed'); // Saved, but the client never received the response.
     }
     return r.fulfill({headers,json:domPayload?{configured:true,url:api+'projects/orion/domclick.xml',revision:'1',
       manual_revision:'1',settings:domPayload.settings,offers:domPayload.offers,generated_at:new Date().toISOString(),
@@ -142,6 +150,11 @@ async function test(page, browser, errors) {
   await page.selectOption('#domclick-form [name=cards]','include');
   await page.click('#domclick-publish');
   await page.locator('#domclick-link').waitFor();
+  assert.deepEqual([primaryWrites,mirrorWrites,checks],[1,1,2]);
+  assert.deepEqual(errors.splice(0),[
+    'Failed to load resource: the server responded with a status of 502 (Bad Gateway)',
+    'Failed to load resource: net::ERR_FAILED'
+  ]);
   assert.equal(domPayload.offers,158);
   assert.equal(Object.keys(domPayload.settings.ids).length,0);
   await page.click('#platform-realty');
