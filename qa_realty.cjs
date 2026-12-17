@@ -106,7 +106,7 @@ async function test(page, browser, errors) {
   assert.equal(await page.locator('#domclick-form [name=complex]').inputValue(),'');
   assert.equal(await page.locator('#domclick-sections fieldset').count(),4);
   assert.match(await page.locator('#domclick-report').innerText(),/158 из 158/);
-  assert.match(await page.locator('#domclick-registry-info').innerText(),/Корпусов в XML — 1/);
+  assert.match(await page.locator('#domclick-registry-info').textContent(),/Корпусов в XML — 1/);
   await page.click('#platform-realty');
   await page.selectOption('#project-select','orion');
   await page.waitForFunction(()=>document.querySelector('#yrl-message').textContent.includes('158') || document.querySelector('#yrl-message').textContent.includes('остановлена'));
@@ -115,7 +115,7 @@ async function test(page, browser, errors) {
   if (output) await page.locator('#view-platforms').screenshot({path:output+'.png'});
   await page.click('#platform-domclick');
   await page.locator('#domclick-form').waitFor();
-  assert.match(await page.locator('#domclick-report').innerText(),/заполнены для всех/);
+  assert.match(await page.locator('#domclick-report').innerText(),/Ничего заполнять не нужно/);
   if(output) await page.locator('#view-platforms').screenshot({path:output+'.domclick.png'});
   const domFile=async selector=>{
     const [download]=await Promise.all([page.waitForEvent('download'),page.click(selector)]);
@@ -128,6 +128,9 @@ async function test(page, browser, errors) {
   const trial=await domFile('#domclick-form [type=submit]');
   assert.equal((trial.match(/<flat>/g)||[]).length,158);
   assert.equal((trial.match(/<room>0<\/room>/g)||[]).length,4);
+  assert.equal(await page.locator('#domclick-template').isVisible(),false);
+  assert.equal(await page.locator('#domclick-import').isVisible(),false);
+  await page.click('#domclick-manual-panel > summary');
   const template=await domFile('#domclick-template');
   if(output){
     fs.writeFileSync(output+'.domclick.xml',trial);
@@ -140,13 +143,14 @@ async function test(page, browser, errors) {
   const box=page.locator('#domclick-form textarea[name=registry]');
   const reg=await box.inputValue();
   assert.equal(reg.trim().split('\n').length,412);
-  await page.locator('#domclick-form details summary').click();
+  await page.click('#domclick-registry-panel > summary');
+  assert.equal(await page.locator('#domclick-template').isVisible(),false);
   await box.fill(reg+'\n59398/1/334;42,22;3');
   await page.click('#domclick-publish');
   await page.locator('#domclick-error').waitFor();
   assert.equal(domPayload,undefined);
   await page.setInputFiles('#domclick-import',{name:'domrf.csv',mimeType:'text/csv',buffer:Buffer.from(reg)});
-  await page.waitForFunction(()=>document.querySelector('#domclick-report').textContent.includes('заполнены для всех'));
+  await page.waitForFunction(()=>document.querySelector('#domclick-report').textContent.includes('Ничего заполнять не нужно'));
   await page.selectOption('#domclick-form [name=cards]','include');
   await page.click('#domclick-publish');
   await page.locator('#domclick-link').waitFor();

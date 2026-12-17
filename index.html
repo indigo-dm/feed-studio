@@ -289,17 +289,25 @@
               <h3>Корпуса и сроки сдачи</h3>
               <p class="section-copy">Секции с одинаковым ID объединяются в один корпус. Укажите одинаковые сроки и стадию для таких секций.</p>
               <div id="domclick-sections"></div>
-              <h3>Идентификаторы помещений ДОМ.РФ</h3>
+              <h3>Идентификаторы ДОМ.РФ</h3>
               <div class="validation-summary" id="domclick-report" aria-live="polite"></div>
-              <p class="section-copy" id="domclick-registry-info"></p>
-              <details><summary>Загрузить или изменить реестр ДОМ.РФ</summary>
-                <p class="section-copy">CSV в UTF-8 или таблица из Excel. Столбцы по порядку — domrf_id, площадь, этаж, номер квартиры, секция. Разделитель — точка с запятой или табуляция. Если номер совпадает с последней частью ID, достаточно первых трёх столбцов. При повторении номеров укажите секцию для каждой строки.</p>
-                <label>Импорт CSV<input id="domclick-import" type="file" accept=".csv,.tsv,.txt"></label>
-                <label>Реестр объекта<textarea name="registry" rows="5" placeholder="domrf_id;area;floor;apartment;section"></textarea></label>
+              <details id="domclick-registry-panel" name="domclick-id-tools">
+                <summary>Обновить реестр ДОМ.РФ</summary>
+                <p class="section-copy" id="domclick-registry-info"></p>
+                <p class="section-copy">Выберите CSV или замените текст ниже данными из Excel. Квартиры сопоставятся автоматически.</p>
+                <details>
+                  <summary>Формат таблицы</summary>
+                  <p class="section-copy">Столбцы по порядку — domrf_id, площадь, этаж, номер квартиры, секция. Если номер совпадает с последней частью ID, достаточно первых трёх столбцов. При повторении номеров укажите секцию для каждой строки. Для CSV используйте UTF-8. Разделитель — точка с запятой или табуляция.</p>
+                </details>
+                <label>Файл CSV<input id="domclick-import" type="file" accept=".csv,.tsv,.txt"></label>
+                <label>Данные реестра<textarea name="registry" rows="5" placeholder="domrf_id;area;floor;apartment;section"></textarea></label>
               </details>
-              <p class="section-copy">Для ручного назначения заполните последний столбец шаблона и вставьте таблицу ниже. Можно вставить только два столбца — flat_id и domrf_id.</p>
-              <button id="domclick-template" type="button" class="button button-secondary">Скачать таблицу ID квартир</button>
-              <label>Идентификаторы квартир<textarea name="unitList" rows="4" placeholder="flat_id;domrf_id"></textarea></label>
+              <details id="domclick-manual-panel" name="domclick-id-tools">
+                <summary>Указать ID квартир вручную</summary>
+                <p class="section-copy">Скачайте таблицу, заполните последний столбец и вставьте нужные строки ниже. Ручные значения заменят автоматические для этих квартир.</p>
+                <button id="domclick-template" type="button" class="button button-secondary">Скачать таблицу квартир</button>
+                <label>Строки таблицы или два столбца с ID квартиры и ДОМ.РФ<textarea name="unitList" rows="4" placeholder="flat_id;domrf_id"></textarea></label>
+              </details>
               <h3>Изображения</h3>
               <label>Брендированные карточки<select name="cards"><option value="hide">Только исходные планировки</option><option value="include">Добавить брендированные карточки</option></select></label>
               <p class="section-copy">В галерею ЖК попадут общие фотографии всех выбранных квартир. Скидки из старого фида не применяются к цене.</p>
@@ -765,7 +773,7 @@
   <dialog class="modal" id="yandex-image-picker" aria-labelledby="yandex-image-picker-title"><div id="yandex-image-gallery"></div></dialog>
   <script src="yandex-feed.js?v=20261217-platforms" defer></script>
   <script src="cian.js?v=20261217-domrf-1" defer></script>
-  <script src="domclick.js?v=20261217-domrf-1" defer></script>
+  <script src="domclick.js?v=20261217-ids-2" defer></script>
   <script src="yandex-realty.js?v=20261217-recovery-1" defer></script>
   <script src="yandex-editor.js?v=20261214-yandex-image-integrity-1" defer></script>
   <script src="runtime-config.js?v=20261022-image-workflow-1" defer></script>

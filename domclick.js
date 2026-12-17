@@ -121,11 +121,13 @@
     report.classList.add('yrl-warning');
     try{
       const {missing,bad,photos,registry,groups}=inspect(lots,s);
-      field('registry-info').textContent='В реестре ДОМ.РФ — '+registry.size+'. Корпусов в XML — '+groups.size+'. Сверяем номер, этаж и площадь с допуском 0,01 м². Ручные назначения имеют приоритет.';
+      field('registry-info').textContent='В реестре ДОМ.РФ — '+registry.size+'. Корпусов в XML — '+groups.size+'. Сверяем номер, этаж и площадь с допуском 0,01 м².';
       field('gallery').textContent='Общих фотографий ЖК: '+photos.length+'. Квартир с планировками: '+lots.length+'.';
-      report.textContent=bad||missing?'Нет ID корпуса у '+bad+' из '+groups.size+
-        ' секций. Без ID помещения на ДОМ.РФ: '+missing+' из '+lots.length+'. Можно скачать пробный XML. Для постоянной ссылки заполните ID.':
-        'Идентификаторы заполнены для всех квартир и корпусов.';
+      const actions=[];
+      if(bad) actions.push('Укажите недостающие ID в разделе «Корпуса и сроки сдачи» выше.');
+      if(missing) actions.push('Без ID ДОМ.РФ — '+missing+' из '+lots.length+' квартир. Обновите реестр или укажите ID вручную.');
+      report.textContent=actions.length ? actions.join(' ')+' Пока можно скачать пробный XML.' :
+        'ID указаны для всех квартир ('+lots.length+' из '+lots.length+') и корпусов. Ничего заполнять не нужно.';
       report.classList.toggle('yrl-warning',!!(bad||missing));
     } catch(e){report.textContent=e.message;field('gallery').textContent='';}
   }
