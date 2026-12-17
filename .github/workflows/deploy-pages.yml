@@ -37,17 +37,26 @@ jobs:
           cp index.html app.css app.js yandex-feed.js yandex-editor.js yandex-realty.js access.js access-config.js runtime-config.js robots.txt .nojekyll site/
           cp -R assets site/assets
           mkdir -p site/feeds
-          curl --fail --silent --show-error --retry 3 --retry-delay 5 \
-            --connect-timeout 15 --max-time 60 --retry-max-time 180 \
-            https://feed-api.indigo-dm.ru/data/projects.json \
-            --output /tmp/feed-projects.json
+          fetch_data() {
+            local path="$1" output="$2" host
+            for host in feed-api.indigo-dm.ru indigo-feed-studio-gateway.pages.dev; do
+              echo "Fetching $path from $host"
+              if curl --compressed --fail --silent --show-error --retry 1 --retry-delay 2 \
+                --connect-timeout 10 --max-time 35 "https://$host/data/$path" --output "$output"; then
+                if [[ "$path" == projects.json ]]; then
+                  node -e "if (!require('/tmp/feed-projects.json').projects?.length) process.exit(1)" && return 0
+                else
+                  python3 -c 'import sys, xml.etree.ElementTree as ET; sys.exit(ET.parse(sys.argv[1]).getroot().tag != "Ads")' "$output" && return 0
+                fi
+              fi
+            done
+            return 1
+          }
+          fetch_data projects.json /tmp/feed-projects.json
           node -e "const p=require('/tmp/feed-projects.json'); for(const item of p.projects||[]) if(item.available) console.log(item.slug)" > /tmp/feed-project-slugs
           while IFS= read -r slug; do
             mkdir -p "site/feeds/$slug"
-            curl --fail --silent --show-error --retry 3 --retry-delay 5 \
-              --connect-timeout 15 --max-time 60 --retry-max-time 180 \
-              "https://feed-api.indigo-dm.ru/data/projects/${slug}/avito.xml" \
-              --output "site/feeds/$slug/avito.xml"
+            fetch_data "projects/${slug}/avito.xml" "site/feeds/$slug/avito.xml"
           done < /tmp/feed-project-slugs
           test -f site/feeds/novyy-gorizont/avito.xml
 
