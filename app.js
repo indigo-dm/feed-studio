@@ -3477,11 +3477,38 @@
     }).join('');
   }
 
+  // Saved rules can match future lots even when nothing matches today.
+  function ruleScopeKind(rule) {
+    if ((rule.include_ids || []).length) return 'fixed';
+    var filtered = ['house_ids', 'rooms', 'floors', 'plan_ids', 'apartment_numbers'].some(function (key) {
+      return (rule[key] || []).length > 0;
+    });
+    return filtered || rule.area_min != null || rule.area_max != null ? 'filtered' : 'all';
+  }
+
+  function savedScopeBadge(rule, promotion) {
+    var kind = ruleScopeKind(rule);
+    var inactive = promotion ? promotion.inactive : rule.enabled === false ? 'Правило выключено' : '';
+    var label = kind === 'fixed' ? 'Новые не добавятся' :
+      kind === 'filtered' ? 'Новые квартиры по условиям' : 'Все новые квартиры';
+    var detail = kind === 'fixed' ? 'Правило ограничено выбранными ID квартир.' :
+      kind === 'filtered' ? 'Новые квартиры попадут под правило, если соответствуют условиям.' :
+      'Правило распространяется на все новые квартиры объекта.';
+    if (promotion) detail = promotion.detail;
+    if (inactive) {
+      detail = inactive + '. ' + (promotion ? detail : 'После включения правило будет учитывать сохранённую выборку.');
+      label = inactive + ' · ' + (kind === 'fixed' ? 'только выбранные ID' :
+        kind === 'filtered' ? 'по условиям' : 'все квартиры');
+    }
+    return '<span class="saved-scope" data-scope="' + (inactive ? 'inactive' : kind) +
+      '" title="' + esc(detail) + '">' + esc(label) + '</span>';
+  }
+
   function bulkRuleCard(rule, matchingItems, summary, action, deleteAttribute) {
     var presentation = ruleApplicationPresentation(rule.enabled !== false, matchingItems.length);
     return '<div class="bulk-rule ' + esc(presentation.tone) + '">' +
       '<details class="bulk-rule-details" data-bulk-rule-details="' + esc(rule.id) + '"><summary>' +
-      '<span class="bulk-rule-summary-copy"><strong>' + esc(rule.name) + '</strong><small>' + esc(summary) + '</small></span>' +
+      '<span class="bulk-rule-summary-copy"><strong>' + esc(rule.name) + '</strong><small>' + esc(summary) + '</small>' + savedScopeBadge(rule) + '</span>' +
       '<span class="bulk-rule-toggle"><span class="bulk-rule-more">Подробнее</span><span class="bulk-rule-less">Свернуть</span></span>' +
       '</summary><div class="bulk-rule-expanded"><dl class="bulk-rule-scope" data-bulk-rule-scope>' + ruleScopeRows(rule, matchingItems) +
       '</dl><div class="bulk-rule-action"><span>Действие</span><strong data-bulk-rule-action>' + esc(action) + '</strong></div></div></details>' +
@@ -4149,26 +4176,23 @@
   }
 
   function bulkScope(filters, items) {
-    var rule = filterRuleFrom(filters, items);
-    var scope, title, detail;
+    var scope = ruleScopeKind(filterRuleFrom(filters, items));
+    var title, detail;
     if (!items.length) {
       scope = 'empty';
       title = 'Нет подходящих квартир';
       detail = 'Измените выборку, чтобы создать правило.';
-    } else if (rule.include_ids.length) {
-      scope = 'fixed';
+    } else if (scope === 'fixed') {
       title = 'Новые квартиры не добавятся';
       var actions = [];
       if (filters.selection_ids && filters.selection_ids.length) actions.push('снимите выбор в шахматке');
       if (filters.apartment_numbers && filters.apartment_numbers.length) actions.push('сбросьте выбор по номерам квартир');
       if (filters.search) actions.push('очистите поиск по ID');
       detail = 'Правило действует только на выбранные квартиры. Чтобы включать новые, ' + actions.join(', ') + '.';
-    } else if (rule.house_ids.length || rule.rooms.length || rule.floors.length || rule.plan_ids.length) {
-      scope = 'filtered';
+    } else if (scope === 'filtered') {
       title = 'Новые квартиры добавятся по фильтрам';
       detail = 'Правило автоматически применится к новым квартирам, если они соответствуют фильтрам.';
     } else {
-      scope = 'all';
       title = 'Правило охватит все новые квартиры';
       detail = 'При каждом обновлении фида правило применяется ко всему ЖК.';
     }
@@ -4266,10 +4290,11 @@
       var count = state.inventory.items.filter(function (item) {
         return state.excludedLotIds.indexOf(String(item.id)) < 0 && ruleMatches(item, rule, false);
       }).length;
+      var scope = promotionScope(rule);
       return '<button class="rule-item ' + (rule.id === state.activeRuleId ? 'active' : '') + '" data-rule-id="' + esc(rule.id) + '">' +
         '<span class="rule-state ' + (rule.enabled ? 'on' : '') + '"></span><span class="rule-copy"><strong>' +
-        esc((index + 1) + '. ' + rule.name) + '</strong><small>' + count + ' квартир · ' + (rule.enabled ? 'включена' : 'выключена') +
-        '</small></span></button>';
+        esc((index + 1) + '. ' + rule.name) + '</strong><small>' + apartmentCountLabel(count) +
+        (scope.inactive ? '' : ' · включена') + '</small>' + savedScopeBadge(rule, scope) + '</span></button>';
     }).join('');
     $$('[data-rule-id]', $('#rules-list')).forEach(function (button) {
       button.addEventListener('click', function () {
@@ -4365,9 +4390,9 @@
   }
 
   function promotionScope(rule) {
-    var fixed = rule.include_ids.length > 0;
-    var filtered = rule.house_ids.length || rule.rooms.length || rule.floors.length ||
-      rule.apartment_numbers.length || rule.area_min != null || rule.area_max != null;
+    var kind = ruleScopeKind(rule);
+    var fixed = kind === 'fixed';
+    var filtered = kind === 'filtered';
     var title = fixed ? 'Новые квартиры не добавятся' :
       filtered ? 'Новые квартиры добавятся по условиям' : 'Подойдут все новые квартиры';
     var details = [];
@@ -4387,7 +4412,7 @@
       if (rule.exclude_ids.length) details.push('Исключения действуют только для отмеченных ID.');
       details.push('Из действующих акций применяется первая подходящая в списке.');
     }
-    return { kind: fixed ? 'fixed' : filtered ? 'filtered' : 'all', title: title, detail: details.join(' ') };
+    return { kind: kind, inactive: inactive, title: title, detail: details.join(' ') };
   }
 
   function renderRuleEditor() {
