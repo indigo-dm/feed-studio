@@ -8,6 +8,7 @@ async function run(mode) {
   const calls = [], ops = [];
   const input = {value:'https://example.test/changed.xml'};
   const state = {project:{slug:'first'},setupMode:mode==='setup',sourceFeedRequestToken:0};
+  if(mode==='/source-feed')state.sourceFeedStatus={configured:true};
   if(mode==='busy') state.feedRefreshOperation = {status:'building'};
   const noop=()=>{};
   const ctx=vm.createContext({state,$:()=>input,showToast:noop,renderSourceFeedSettings:noop,renderFeedRefreshState:noop,
@@ -22,6 +23,11 @@ async function run(mode) {
   vm.runInContext(code,ctx);
   await Promise.all([ctx.saveSourceFeed(),ctx.saveSourceFeed()]);
   assert.deepEqual(calls,mode==='busy'?[]:mode==='/source-feed'?[['/source-feed','first']]:[['/source-feed','first'],['/refresh','first']]);
+  if(mode==='/source-feed'){
+    assert.equal(state.sourceFeedStatus.configured,true);
+    assert.ok(state.sourceFeedStatus.saveError);
+    assert.ok(input.value);
+  }
   if(calls.length===2){
     assert.equal(ops.length,1);
     assert.equal(ops[0].project,'first');

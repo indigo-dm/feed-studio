@@ -1900,13 +1900,26 @@
     if (!badge || !detail || !button || !input) return;
     var source = state.sourceFeedStatus;
     button.disabled = state.sourceFeedBusy || !state.project || !uploadServiceUrl();
-    button.textContent = state.sourceFeedBusy ? 'Сохраняем…' : 'Сохранить и обновить фид';
+    input.readOnly = state.sourceFeedBusy;
+    button.textContent = state.sourceFeedBusy ? 'Проверяем фид…' : 'Сохранить и обновить фид';
     detail.className = 'source-feed-detail';
     badge.className = 'source-feed-badge';
     if (!uploadServiceUrl()) {
       badge.textContent = 'Недоступно';
       badge.classList.add('missing');
       detail.textContent = 'Сервис защищённых настроек не подключён.';
+      return;
+    }
+    if (state.sourceFeedBusy) {
+      detail.textContent = 'Проверяем, что по ссылке доступен XML Авито…';
+      badge.textContent = 'Проверка';
+      return;
+    }
+    if (source && source.saveError) {
+      badge.textContent = 'Адрес не изменён';
+      badge.classList.add('missing');
+      detail.textContent = source.saveError;
+      detail.classList.add('error');
       return;
     }
     if (source && source.error) {
@@ -2004,8 +2017,9 @@
       }
     } catch (error) {
       if (state.project.slug !== slug) return;
-      state.sourceFeedStatus = { error: error.message || 'Не удалось сохранить адрес.' };
-      showToast(state.sourceFeedStatus.error);
+      var message = error.message || 'Не удалось сохранить адрес.';
+      state.sourceFeedStatus = Object.assign({}, state.sourceFeedStatus, {saveError: message});
+      showToast(message);
     } finally {
       if (state.project.slug === slug) {
         state.sourceFeedBusy = false;

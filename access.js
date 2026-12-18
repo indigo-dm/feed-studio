@@ -40,7 +40,7 @@
   function loadApplication() {
     if (document.querySelector('script[data-feed-studio-app]')) return;
     var script = document.createElement('script');
-    script.src = 'app.js?v=20261218-source-refresh';
+    script.src = 'app.js?v=20261218-source-format';
     script.dataset.feedStudioApp = '1';
     document.body.appendChild(script);
   }
