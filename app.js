@@ -303,7 +303,7 @@
       var previousVersion = cacheVersion();
       var latestRegistry = await loadRegistry();
       var nextVersion = latestRegistry && latestRegistry.build_id ? String(latestRegistry.build_id) : previousVersion;
-      if (nextVersion === previousVersion) return;
+      if (nextVersion === previousVersion && JSON.stringify(latestRegistry.projects) === JSON.stringify(state.registry.projects)) return;
       var currentSlug = state.project.slug;
       state.registry = latestRegistry;
       state.project = latestRegistry.projects.find(function (project) { return project.slug === currentSlug; }) || state.project;
@@ -5047,10 +5047,12 @@
   function slugify(value) {
     var map = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ы: 'y', э: 'e', ю: 'yu', я: 'ya', ь: '', ъ: '' };
     return String(value || '').toLowerCase().split('').map(function (char) { return map[char] == null ? char : map[char]; }).join('')
-      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48).replace(/-+$/, '');
   }
 
   function openProjectModal() {
+    if (creatingProject) return;
+    projectMessage('');
     $('#new-project-slug').dataset.edited = '';
     $('#new-project-name').value = '';
     $('#new-project-slug').value = '';
@@ -5063,25 +5065,79 @@
     if (!$('#new-project-slug').dataset.edited) $('#new-project-slug').value = slug;
   }
 
-  function confirmProject() {
+  var creatingProject = false;
+
+  function projectMessage(message, error) {
+    var status = $('#project-create-status');
+    status.textContent = message;
+    status.classList.toggle('hidden', !message);
+    status.style.color = error ? '#b42335' : '';
+  }
+
+  function closeProjectModal() {
+    if (creatingProject) return;
+    $('#project-modal').classList.add('hidden');
+    $('#add-project').focus();
+  }
+
+  async function confirmProject() {
+    if (creatingProject) return;
     var name = $('#new-project-name').value.trim();
     var slug = $('#new-project-slug').value.trim();
-    if (!name || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
-      showToast('Проверьте название и системное имя объекта.');
+    if (!name || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || /^(constructor|prototype)$/.test(slug)) {
+      projectMessage('Проверьте название и системное имя. Используйте латинские буквы, цифры и дефисы.', true);
       return;
     }
     if (state.registry.projects.some(function (project) { return project.slug === slug; })) {
-      showToast('Объект с таким системным именем уже существует.');
+      projectMessage('Это системное имя уже занято. Укажите другое.', true);
       return;
     }
-    var payload = { version: 1, name: name, slug: slug };
-    var body = 'Запрос на создание нового объекта Feed Studio.\n\n' +
-      'FEED_PROJECT_JSON_START\n' + JSON.stringify(payload, null, 2) + '\nFEED_PROJECT_JSON_END\n\n' +
-      'После создания нужно добавить закрытую ссылку на исходный фид и фирменные материалы.';
-    var title = '[feed-project] Добавить ' + name;
-    window.open('https://github.com/' + REPOSITORY + '/issues/new?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body), '_blank', 'noopener');
-    $('#project-modal').classList.add('hidden');
-    showToast('Подтвердите создание объекта в GitHub');
+    var credential = window.FEED_STUDIO_CREDENTIAL && window.FEED_STUDIO_CREDENTIAL.get();
+    if (!credential || !SERVICE_ROOT) {
+      projectMessage('Войдите в Feed Studio повторно, чтобы создать объект.', true);
+      return;
+    }
+    if (state.dirty) {
+      try { saveDraft(false); }
+      catch (_) { projectMessage('Не удалось сохранить черновик текущего объекта. Проверьте свободное место в браузере.', true); return; }
+    }
+    creatingProject = true;
+    var controls = $$('#project-modal input, #project-modal button');
+    controls.forEach(function (control) { control.disabled = true; });
+    $('#confirm-project').textContent = 'Создаём…';
+    projectMessage('Создаём объект и готовим настройки…');
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 60000);
+    try {
+      var response = await fetch(serviceEndpoint('/project/create'), {
+        method: 'POST', signal: controller.signal,
+        headers: { Authorization: 'Bearer ' + credential, 'Content-Type': 'application/json' },
+        body: JSON.stringify({name: name, slug: slug})
+      });
+      var result = await response.json();
+      if (!response.ok) {
+        projectMessage(result.error || 'Не удалось создать объект. Повторите попытку.', true);
+        return;
+      }
+      var project = result.project;
+      if (!project || project.slug !== slug || project.status !== 'setup' || project.available) throw new Error();
+      state.registry.projects = state.registry.projects.filter(function (p) { return p.slug !== slug; }).concat(project);
+      renderProjectOptions();
+      $('#project-modal').classList.add('hidden');
+      await loadProject(slug);
+      if (state.project && state.project.slug === slug) {
+        $('#source-feed-url').focus();
+      } else {
+        showToast('Объект создан. Чтобы продолжить настройку, выберите его в списке объектов.');
+      }
+    } catch (_) {
+      projectMessage('Не удалось получить подтверждение. Повторите попытку с тем же системным именем.', true);
+    } finally {
+      clearTimeout(timer);
+      creatingProject = false;
+      controls.forEach(function (control) { control.disabled = false; });
+      $('#confirm-project').textContent = 'Создать объект';
+    }
   }
 
   function bindStaticEvents() {
@@ -5423,10 +5479,17 @@
     }
     $('#project-select').addEventListener('change', function (event) { loadProject(event.target.value); });
     $('#add-project').addEventListener('click', openProjectModal);
-    $('#cancel-project').addEventListener('click', function () { $('#project-modal').classList.add('hidden'); });
+    $('#cancel-project').addEventListener('click', closeProjectModal);
     $('#confirm-project').addEventListener('click', confirmProject);
     $('#project-modal').addEventListener('click', function (event) {
-      if (event.target.id === 'project-modal') $('#project-modal').classList.add('hidden');
+      if (event.target.id === 'project-modal') closeProjectModal();
+    });
+    $('#project-modal').addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') closeProjectModal();
+      if (event.key === 'Enter' && event.target.tagName === 'INPUT' && !event.isComposing) {
+        event.preventDefault();
+        confirmProject();
+      }
     });
     $('#new-project-name').addEventListener('input', syncProjectIdentifiers);
     $('#new-project-slug').addEventListener('input', function () {

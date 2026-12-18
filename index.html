@@ -661,14 +661,15 @@
     <div class="modal">
       <p class="eyebrow">Новый объект</p>
       <h2 id="project-modal-title">Добавить ЖК</h2>
-      <p>Сначала создадим изолированную папку проекта. Закрытая ссылка на исходный фид и материалы подключаются на следующем шаге.</p>
+      <p>Введите название ЖК. Системное имя заполнится автоматически. После создания откроется настройка исходного фида и материалов.</p>
       <div class="project-form">
         <label class="field"><span>Название объекта</span><input id="new-project-name" maxlength="80" placeholder="Например, ЖК Южный Берег"></label>
         <label class="field"><span>Системное имя</span><input id="new-project-slug" maxlength="48" placeholder="yuzhnyy-bereg"></label>
       </div>
+      <p class="helper hidden" id="project-create-status" role="status" aria-live="polite"></p>
       <div class="modal-actions">
         <button class="button button-secondary" id="cancel-project">Отмена</button>
-        <button class="button button-primary" id="confirm-project">Создать через GitHub</button>
+        <button class="button button-primary" id="confirm-project">Создать объект</button>
       </div>
     </div>
   </div>
@@ -778,6 +779,6 @@
   <script src="yandex-editor.js?v=20261214-yandex-image-integrity-1" defer></script>
   <script src="runtime-config.js?v=20261022-image-workflow-1" defer></script>
   <script src="access-config.js?v=20261022-image-workflow-1" defer></script>
-  <script src="access.js?v=20261217-domrf-1" defer></script>
+  <script src="access.js?v=20261218-project-create" defer></script>
 </body>
 </html>
