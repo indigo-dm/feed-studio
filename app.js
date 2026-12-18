@@ -4142,6 +4142,38 @@
       '</dl>';
   }
 
+  function renderParameterScope(items) {
+    var hint = $('#parameter-scope');
+    var rule = filterRuleFrom(state.parameterFilters, items);
+    var scope, title, detail;
+    if (!items.length) {
+      scope = 'empty';
+      title = 'Нет подходящих квартир';
+      detail = 'Измените выборку, чтобы создать правило.';
+    } else if (rule.include_ids.length) {
+      scope = 'fixed';
+      title = 'Новые квартиры не добавятся';
+      var filters = state.parameterFilters;
+      var actions = [];
+      if (filters.selection_ids && filters.selection_ids.length) actions.push('снимите выбор в шахматке');
+      if (filters.apartment_numbers && filters.apartment_numbers.length) actions.push('сбросьте выбор по номерам квартир');
+      if (filters.search) actions.push('очистите поиск по ID');
+      detail = 'Правило действует только на выбранные квартиры. Чтобы включать новые, ' + actions.join(', ') + '.';
+    } else if (rule.house_ids.length || rule.rooms.length || rule.floors.length || rule.plan_ids.length) {
+      scope = 'filtered';
+      title = 'Новые квартиры добавятся по фильтрам';
+      detail = 'Правило автоматически применится к новым квартирам, если они соответствуют фильтрам.';
+    } else {
+      scope = 'all';
+      title = 'Правило охватит все новые квартиры';
+      detail = 'При каждом обновлении фида правило применяется ко всему ЖК.';
+    }
+    $('#apply-parameter-bulk').disabled = !items.length;
+    if (hint.dataset.scope === scope && hint.textContent === title + detail) return;
+    hint.dataset.scope = scope;
+    hint.innerHTML = '<strong>' + esc(title) + '</strong>' + esc(detail);
+  }
+
   function renderParameters() {
     if (!state.inventory) return;
     renderToolbarApartmentFilter('parameter-apartment-filter', state.parameterFilters, renderParameters);
@@ -4154,6 +4186,7 @@
     }).join('');
     var filtered = filteredParameterItems();
     $('#parameter-filter-count').textContent = filtered.length;
+    renderParameterScope(filtered);
     if (!filtered.some(function (item) { return item.id === state.parameterLotId; })) state.parameterLotId = filtered[0] ? filtered[0].id : null;
     $('#parameter-lot').innerHTML = filtered.map(function (item) {
       return '<option value="' + esc(item.id) + '">' + esc(item.house + ' · ' + roomShortLabel(effectiveRoomsForItem(item)) + ' · ID ' + item.id) + '</option>';
