@@ -706,6 +706,7 @@
   function normalizeParameterSettings(value) {
     var source = value && typeof value === 'object' ? value : {};
     return {
+      housing_map: clone(source.housing_map || {}),
       lot_values: source.lot_values && typeof source.lot_values === 'object' ? clone(source.lot_values) : {},
       bulk_rules: Array.isArray(source.bulk_rules) ? clone(source.bulk_rules) : []
     };
@@ -1010,6 +1011,15 @@
       add('image-bulk-order', 'order', 'Изображения', 'Порядок массовых правил изображений', 'Изменён приоритет массовых правил.');
     }
 
+    var currentHousing = state.parameterSettings.housing_map || {};
+    var publishedHousing = state.publishedParameterSettings.housing_map || {};
+    new Set(Object.keys(currentHousing).concat(Object.keys(publishedHousing))).forEach(function (key) {
+      if (!sameValue(currentHousing[key], publishedHousing[key])) {
+        var oldId = (publishedHousing[key] || {}).housing_id || 'нет';
+        var newId = (currentHousing[key] || {}).housing_id || 'нет';
+        add('housing-map', key, 'Параметры', 'Корпус Авито', 'Привязка ID корпуса: ' + oldId + ' → ' + newId);
+      }
+    });
     var currentParameterLots = state.parameterSettings.lot_values || {};
     var publishedParameterLots = state.publishedParameterSettings.lot_values || {};
     new Set(Object.keys(currentParameterLots).concat(Object.keys(publishedParameterLots))).forEach(function (lotId) {
@@ -1230,6 +1240,11 @@
         presentation.status, presentation.tone, facts);
     });
 
+    Object.entries(state.publishedParameterSettings.housing_map || {}).forEach(function (entry) {
+      var count = state.inventory.items.filter(function (item) { return item.housing_group && item.housing_group.key === entry[0]; }).length;
+      add('housing-map::' + entry[0], 'Параметры', 'Корпус Авито · ' + entry[1].housing_id,
+        'ID ЖК ' + entry[1].development_id + ' · квартир в группе ' + count + '. Включая новые с теми же признаками.');
+    });
     Object.keys(state.publishedParameterSettings.lot_values || {}).forEach(function (lotId) {
       var values = state.publishedParameterSettings.lot_values[lotId] || {};
       var item = state.inventory.items.find(function (lot) { return String(lot.id) === String(lotId); });
@@ -1411,7 +1426,11 @@
       else state.imageSettings.lot_overrides[change.key] = clone(published);
     } else if (change.kind === 'image-bulk') restoreArrayEntry(state.imageSettings.bulk_rules, state.publishedImageSettings.bulk_rules, change.key);
     else if (change.kind === 'image-bulk-order') state.imageSettings.bulk_rules = restoreCommonOrder(state.imageSettings.bulk_rules, state.publishedImageSettings.bulk_rules);
-    else if (change.kind === 'parameter-lot') {
+    else if (change.kind === 'housing-map') {
+      published = (state.publishedParameterSettings.housing_map || {})[change.key];
+      if (published) state.parameterSettings.housing_map[change.key] = clone(published);
+      else delete state.parameterSettings.housing_map[change.key];
+    } else if (change.kind === 'parameter-lot') {
       published = state.publishedParameterSettings.lot_values[change.key];
       if (published == null) delete state.parameterSettings.lot_values[change.key];
       else state.parameterSettings.lot_values[change.key] = clone(published);
@@ -4064,10 +4083,23 @@
     return catalog.min != null ? String(catalog.min) : '';
   }
 
+  function confirmedHousing(item, settings) {
+    var entry = item.housing_group && (settings.housing_map || {})[item.housing_group.key];
+    return entry && (!item.house_id || item.house_id === entry.development_id) ? entry.housing_id : '';
+  }
+
+  function manualHousing(item) {
+    return Boolean((state.parameterSettings.lot_values[item.id] || {}).NewDevelopmentId ||
+      state.parameterSettings.bulk_rules.some(function (rule) {
+        return rule.enabled !== false && rule.values && rule.values.NewDevelopmentId && ruleMatchesSimple(item, rule);
+      }));
+  }
+
   function effectiveParameters(item, settings) {
     settings = settings || state.parameterSettings;
     var values = {};
-    if (item.avito_section && item.avito_section.housing_id) values.NewDevelopmentId = item.avito_section.housing_id;
+    var housing = confirmedHousing(item, settings) || (item.avito_section && item.avito_section.housing_id);
+    if (housing) values.NewDevelopmentId = housing;
     settings.bulk_rules.forEach(function (rule) {
       if (rule.enabled !== false && ruleMatchesSimple(item, rule)) Object.assign(values, rule.values || {});
     });
@@ -4249,8 +4281,27 @@
     hint.innerHTML = '<strong>' + esc(scope.title) + '</strong>' + esc(detail);
   }
 
+  function renderHousingPanel() {
+    var panel = $('#avito-housing');
+    if (!panel || state.activeView !== 'parameters') return;
+    panel.hidden = !window.AvitoHousing || !state.inventory.items.length;
+    if (panel.hidden) return;
+    window.AvitoHousing.render({
+      state: state, root: $('#housing-content'), manual: manualHousing,
+      commit: function (key, entry) {
+        var map = state.parameterSettings.housing_map || (state.parameterSettings.housing_map = {});
+        if (entry) map[key] = entry;
+        else delete map[key];
+        setDirty(true);
+        renderParameters();
+        showToast(entry ? 'Соответствие подтверждено. Примените изменения к фиду.' : 'Привязка снята. Примените изменения к фиду.');
+      }
+    });
+  }
+
   function renderParameters() {
     if (!state.inventory) return;
+    renderHousingPanel();
     renderToolbarApartmentFilter('parameter-apartment-filter', state.parameterFilters, renderParameters);
     updateChessboardButton('parameters');
     var tagCounts = state.inventory.source_tag_counts || {};
@@ -4300,11 +4351,9 @@
     $('#parameter-list').innerHTML = tagsWithValues.length ? tagsWithValues.map(function (tag) {
       var catalog = parameterByTag(tag);
       var individual = Object.prototype.hasOwnProperty.call(state.parameterSettings.lot_values[item.id] || {}, tag);
-      var automatic = tag === 'NewDevelopmentId' && !individual && item.avito_section && item.avito_section.housing_id &&
-        !state.parameterSettings.bulk_rules.some(function (rule) {
-          return rule.enabled !== false && rule.values && Object.prototype.hasOwnProperty.call(rule.values, tag) && ruleMatchesSimple(item, rule);
-        });
-      var origin = individual ? 'для лота' : automatic ? 'автоматически по секции ' + item.avito_section.section : 'массовое правило';
+      var automatic = tag === 'NewDevelopmentId' && !manualHousing(item);
+      var origin = individual ? 'для лота' : !automatic ? 'массовое правило' :
+        confirmedHousing(item, state.parameterSettings) ? 'по подтверждённой привязке' : 'автоматически по секции ' + item.avito_section.section;
       return '<div class="parameter-row"><div class="parameter-row-title"><strong>' + esc(catalog ? catalog.name : tag) +
         '</strong><code>' + esc(tag) + ' · ' + esc(origin) + '</code></div><div>' +
         parameterControl(catalog, values[tag], 'param') + '</div><button class="remove-parameter" data-remove-parameter="' + esc(tag) + '" ' +

@@ -247,3 +247,13 @@ body.image-lightbox-open{overflow:hidden}
 #source-info{margin:10px 0 0}
 
 #domclick-form textarea{width:100%;margin-top:4px}#domclick-template{margin:8px 0 16px}#domclick-error{color:#ae2345}
+
+.housing-panel[hidden]{display:none}
+.housing-panel,.housing-row,.housing-actions .field{min-width:0}
+.housing-row{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border-top:1px solid var(--line,#dce2f3);margin-top:18px;padding-top:18px;overflow-wrap:anywhere}
+.housing-row small,.housing-row summary,.housing-current{font-size:13px;line-height:1.55;color:var(--muted,#526088)}
+.housing-row summary{cursor:pointer}
+.housing-actions{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-top:12px}
+.housing-actions .field{flex:1 1 270px}
+.housing-panel select,.housing-panel input{width:100%;min-width:0;text-overflow:ellipsis}
+.housing-actions button{white-space:normal;height:auto}

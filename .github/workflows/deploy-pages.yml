@@ -34,7 +34,7 @@ jobs:
       - name: Prepare static site
         run: |
           mkdir site
-          cp index.html app.css app.js yandex-feed.js yandex-editor.js yandex-realty.js cian.js domclick.js access.js access-config.js runtime-config.js robots.txt .nojekyll site/
+          cp index.html app.css app.js avito-housing.js yandex-feed.js yandex-editor.js yandex-realty.js cian.js domclick.js access.js access-config.js runtime-config.js robots.txt .nojekyll site/
           cp -R assets site/assets
           mkdir -p site/feeds
           fetch_data() {
@@ -59,6 +59,10 @@ jobs:
             fetch_data "projects/${slug}/avito.xml" "site/feeds/$slug/avito.xml"
           done < /tmp/feed-project-slugs
           test -f site/feeds/novyy-gorizont/avito.xml
+
+      - name: Refresh Avito housing directory
+        continue-on-error: true
+        run: python3 .github/scripts/avito-directory.py site/avito-directory.json
 
       - name: Configure Pages
         uses: actions/configure-pages@v6
