@@ -40,7 +40,7 @@
   function loadApplication() {
     if (document.querySelector('script[data-feed-studio-app]')) return;
     var script = document.createElement('script');
-    script.src = 'app.js?v=20261218-avito-report';
+    script.src = 'app.js?v=20261218-avito-housing';
     script.dataset.feedStudioApp = '1';
     document.body.appendChild(script);
   }

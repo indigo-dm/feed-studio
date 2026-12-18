@@ -2379,6 +2379,22 @@
         (state.draftSaved ? ' · по сохранённому черновику' : '') +
         (validation.current === false ? ' · после проверки настройки или исходный фид изменились' : '') + '</small>' : '');
     var issues = Array.isArray(validation.issues) ? validation.issues : [];
+    var options = validation.housing_options || {};
+    Object.keys(options).forEach(function (parent) {
+      var block = document.createElement('div');
+      var title = document.createElement('strong');
+      title.textContent = 'Корпуса ЖК ' + parent + ' по данным Авито';
+      block.appendChild(title);
+      var list = document.createElement('ul');
+      Object.keys(options[parent]).forEach(function (id) {
+        var row = document.createElement('li');
+        row.textContent = options[parent][id] + ' — ' + id;
+        list.appendChild(row);
+      });
+      block.appendChild(list);
+      block.appendChild(document.createTextNode('В «Параметрах» назначьте ID корпуса нужной выборке или отдельной квартире.'));
+      summary.appendChild(block);
+    });
     protocol.classList.remove('hidden');
     if (issues.length > 1 && issues.length === validation.checked_ads) {
       var common = validationIssueMessages(issues[0]).filter(function (message) {
@@ -4028,6 +4044,7 @@
   }
 
   function normalizeParameterCatalogItem(item) {
+    if (item && item.tag === 'NewDevelopmentId') return Object.assign({}, item, { name: 'ID новостройки / корпуса Авито' });
     if (!item || item.tag !== 'Rooms') return item;
     return Object.assign({}, item, { kind: 'select', values: ROOM_PARAMETER_VALUES.slice() });
   }
@@ -4050,6 +4067,7 @@
   function effectiveParameters(item, settings) {
     settings = settings || state.parameterSettings;
     var values = {};
+    if (item.avito_section && item.avito_section.housing_id) values.NewDevelopmentId = item.avito_section.housing_id;
     settings.bulk_rules.forEach(function (rule) {
       if (rule.enabled !== false && ruleMatchesSimple(item, rule)) Object.assign(values, rule.values || {});
     });
@@ -4114,6 +4132,9 @@
     var item = state.inventory.items.find(function (lot) { return lot.id === state.parameterLotId; }) || state.inventory.items[0];
     var defaultValue = initialParameterValue(catalog, item);
     root.innerHTML = catalog ? '<label class="field"><span>Значение</span>' + parameterControl(catalog, defaultValue, 'bulk-param') + '</label>' : '';
+    if (catalog && catalog.tag === 'NewDevelopmentId') {
+      root.insertAdjacentHTML('beforeend', '<small>Укажите ID корпуса Авито. Правило заменит автоматический выбор для всей выборки. Индивидуальные значения сохранят приоритет.</small>');
+    }
     if (catalog && catalog.kind === 'richtext') {
       if (item) bindRichTextEditor(root, item, null);
     }
@@ -4279,10 +4300,15 @@
     $('#parameter-list').innerHTML = tagsWithValues.length ? tagsWithValues.map(function (tag) {
       var catalog = parameterByTag(tag);
       var individual = Object.prototype.hasOwnProperty.call(state.parameterSettings.lot_values[item.id] || {}, tag);
+      var automatic = tag === 'NewDevelopmentId' && !individual && item.avito_section && item.avito_section.housing_id &&
+        !state.parameterSettings.bulk_rules.some(function (rule) {
+          return rule.enabled !== false && rule.values && Object.prototype.hasOwnProperty.call(rule.values, tag) && ruleMatchesSimple(item, rule);
+        });
+      var origin = individual ? 'для лота' : automatic ? 'автоматически по секции ' + item.avito_section.section : 'массовое правило';
       return '<div class="parameter-row"><div class="parameter-row-title"><strong>' + esc(catalog ? catalog.name : tag) +
-        '</strong><code>' + esc(tag) + (individual ? ' · для лота' : ' · массовое правило') + '</code></div><div>' +
+        '</strong><code>' + esc(tag) + ' · ' + esc(origin) + '</code></div><div>' +
         parameterControl(catalog, values[tag], 'param') + '</div><button class="remove-parameter" data-remove-parameter="' + esc(tag) + '" ' +
-        (individual ? '' : 'disabled title="Удалите массовое правило справа"') + '>×</button></div>';
+        (individual ? '' : automatic ? 'disabled title="Для замены измените ID в поле"' : 'disabled title="Удалите массовое правило справа"') + '>×</button></div>';
     }).join('') : '<div class="parameter-empty">Дополнительные параметры для этой квартиры ещё не назначены.</div>';
     $$('[data-param-value]', $('#parameter-list')).concat($$('[data-param-multi]', $('#parameter-list'))).forEach(function (control) {
       control.addEventListener('change', function () {
@@ -4291,6 +4317,7 @@
         if (!state.parameterSettings.lot_values[item.id]) state.parameterSettings.lot_values[item.id] = {};
         state.parameterSettings.lot_values[item.id][tag] = readParameterControl($('#parameter-list'), catalog, 'param');
         setDirty(true);
+        if (tag === 'NewDevelopmentId') renderParameters();
       });
     });
     $$('[data-remove-parameter]', $('#parameter-list')).forEach(function (button) {
