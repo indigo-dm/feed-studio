@@ -3592,6 +3592,12 @@
     updateChessboardButton('images');
     var filtered = filteredImageItems();
     $('#image-filter-count').textContent = filtered.length;
+    var scope = bulkScope(state.imageFilters, filtered);
+    $('#apply-image-bulk').disabled = !filtered.length;
+    var automatic = scope.kind === 'all' || scope.kind === 'filtered';
+    setScopeHint($('#image-library-scope'), scope, automatic ? '«Добавить текущей выборке» создаёт правило. «Добавить выбранной квартире» меняет только её галерею.' : null);
+    setScopeHint($('#image-hide-scope'), scope, automatic ? 'У новых квартир исключатся только изображения с теми же ID.' : null);
+    setScopeHint($('#image-move-scope'), scope, automatic ? 'Перестановка сработает, если в галерее есть изображение на исходной позиции.' : null);
     renderImageLibrary();
     if (!filtered.some(function (item) { return item.id === state.imageLotId; })) state.imageLotId = filtered[0] ? filtered[0].id : null;
     $('#image-lot').innerHTML = filtered.map(function (item) {
@@ -4142,9 +4148,8 @@
       '</dl>';
   }
 
-  function renderParameterScope(items) {
-    var hint = $('#parameter-scope');
-    var rule = filterRuleFrom(state.parameterFilters, items);
+  function bulkScope(filters, items) {
+    var rule = filterRuleFrom(filters, items);
     var scope, title, detail;
     if (!items.length) {
       scope = 'empty';
@@ -4153,7 +4158,6 @@
     } else if (rule.include_ids.length) {
       scope = 'fixed';
       title = 'Новые квартиры не добавятся';
-      var filters = state.parameterFilters;
       var actions = [];
       if (filters.selection_ids && filters.selection_ids.length) actions.push('снимите выбор в шахматке');
       if (filters.apartment_numbers && filters.apartment_numbers.length) actions.push('сбросьте выбор по номерам квартир');
@@ -4168,10 +4172,14 @@
       title = 'Правило охватит все новые квартиры';
       detail = 'При каждом обновлении фида правило применяется ко всему ЖК.';
     }
-    $('#apply-parameter-bulk').disabled = !items.length;
-    if (hint.dataset.scope === scope && hint.textContent === title + detail) return;
-    hint.dataset.scope = scope;
-    hint.innerHTML = '<strong>' + esc(title) + '</strong>' + esc(detail);
+    return { kind: scope, title: title, detail: detail };
+  }
+
+  function setScopeHint(hint, scope, explanation) {
+    var detail = explanation || scope.detail;
+    if (hint.dataset.scope === scope.kind && hint.textContent === scope.title + detail) return;
+    hint.dataset.scope = scope.kind;
+    hint.innerHTML = '<strong>' + esc(scope.title) + '</strong>' + esc(detail);
   }
 
   function renderParameters() {
@@ -4186,7 +4194,8 @@
     }).join('');
     var filtered = filteredParameterItems();
     $('#parameter-filter-count').textContent = filtered.length;
-    renderParameterScope(filtered);
+    $('#apply-parameter-bulk').disabled = !filtered.length;
+    setScopeHint($('#parameter-scope'), bulkScope(state.parameterFilters, filtered));
     if (!filtered.some(function (item) { return item.id === state.parameterLotId; })) state.parameterLotId = filtered[0] ? filtered[0].id : null;
     $('#parameter-lot').innerHTML = filtered.map(function (item) {
       return '<option value="' + esc(item.id) + '">' + esc(item.house + ' · ' + roomShortLabel(effectiveRoomsForItem(item)) + ' · ID ' + item.id) + '</option>';
@@ -4355,6 +4364,32 @@
     }
   }
 
+  function promotionScope(rule) {
+    var fixed = rule.include_ids.length > 0;
+    var filtered = rule.house_ids.length || rule.rooms.length || rule.floors.length ||
+      rule.apartment_numbers.length || rule.area_min != null || rule.area_max != null;
+    var title = fixed ? 'Новые квартиры не добавятся' :
+      filtered ? 'Новые квартиры добавятся по условиям' : 'Подойдут все новые квартиры';
+    var details = [];
+    var inactive = !rule.enabled ? 'Акция выключена' : '';
+    var today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10); // Moscow feed date
+    if (!inactive && rule.ends_at && rule.ends_at < today) inactive = 'Срок акции истёк';
+    if (!inactive && rule.starts_at && rule.starts_at > today) inactive = 'Акция ещё не началась';
+    if (inactive) {
+      if (fixed) details.push('Новые квартиры не добавятся.');
+      else details.push(filtered ? 'Во время действия акции подойдут новые квартиры по выбранным условиям.' : 'Во время действия акции подойдут все новые квартиры.');
+      title = inactive;
+    }
+    if (fixed) {
+      details.push('Выбор в шахматке фиксирует список квартир. Чтобы включать новые, в шахматке нажмите «Очистить выбор», затем «Применить выбор».');
+    } else {
+      if (rule.apartment_numbers.length) details.push('Номер новой квартиры должен совпасть с одним из выбранных.');
+      if (rule.exclude_ids.length) details.push('Исключения действуют только для отмеченных ID.');
+      details.push('Из действующих акций применяется первая подходящая в списке.');
+    }
+    return { kind: fixed ? 'fixed' : filtered ? 'filtered' : 'all', title: title, detail: details.join(' ') };
+  }
+
   function renderRuleEditor() {
     var editor = $('#rule-editor');
     var rule = state.rules.find(function (item) { return item.id === state.activeRuleId; });
@@ -4411,7 +4446,7 @@
       (rule.area_max == null ? '' : esc(rule.area_max)) + '"></div></div>' +
       '<div class="field"><span>Период действия</span><div class="field-row"><input type="date" data-field="starts_at" value="' + esc(rule.starts_at) +
       '"><input type="date" data-field="ends_at" value="' + esc(rule.ends_at) + '"></div></div></div>' +
-      '<div class="match-block"><div class="match-heading"><div><p class="eyebrow">Результат условия</p><h2>Подходящие квартиры</h2></div><div><strong>' +
+      '<div class="match-block"><p class="parameter-scope" id="promotion-scope" role="status" aria-atomic="true"></p><div class="match-heading"><div><p class="eyebrow">Результат условия</p><h2>Подходящие квартиры</h2></div><div><strong>' +
       finalMatches.length + '</strong><span> из ' + groupMatches.length + ' после исключений</span></div></div>' +
       '<div class="match-list">' + (groupMatches.length ? groupMatches.map(function (item) {
         var excluded = rule.exclude_ids.indexOf(String(item.id)) >= 0;
@@ -4420,10 +4455,19 @@
           '" data-exclude="' + esc(item.id) + '">' + (excluded ? 'Вернуть' : 'Исключить') + '</button></div>';
       }).join('') : '<div class="empty-state">Нет подходящих квартир.</div>') + '</div></div>';
 
+    setScopeHint($('#promotion-scope', editor), promotionScope(rule));
     $('[data-open-chessboard="promotions"]', editor).addEventListener('click', function () { openChessboard('promotions'); });
 
     $$('[data-field]', editor).forEach(function (input) {
       var eventName = input.type === 'text' ? 'input' : 'change';
+      if (input.type === 'number' || input.type === 'date') {
+        input.addEventListener('input', function () {
+          var value = input.type === 'number' ? (input.value === '' ? null : Number(input.value)) : input.value;
+          var draft = Object.assign({}, rule);
+          draft[input.dataset.field] = value;
+          setScopeHint($('#promotion-scope', editor), promotionScope(draft));
+        });
+      }
       input.addEventListener(eventName, function () {
         var field = input.dataset.field;
         if (input.type === 'checkbox') rule[field] = input.checked;
