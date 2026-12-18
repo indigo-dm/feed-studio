@@ -197,21 +197,51 @@
       }
     };
   }
+  async function fetchDirectory() {
+    var controller = new AbortController();
+    var timer;
+    function watch() {
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(), 30000);
+    }
+    watch();
+    try {
+      var response = await fetch('avito-directory.json', {cache:'no-cache', signal:controller.signal});
+      if (!response.ok) throw Error('Справочник недоступен');
+      if (!response.body || !response.body.getReader) return await response.json();
+      var reader = response.body.getReader(), chunks = [], bytes = 0, last = 0;
+      while (true) {
+        var part = await reader.read();
+        if (part.done) break;
+        if (!part.value.length) continue;
+        watch();
+        chunks.push(part.value);
+        bytes += part.value.length;
+        if (bytes - last >= 100000) {
+          var status = active.root.querySelector('[data-directory-loading]');
+          if (status) status.textContent = 'Загружаем справочник Авито… Получено ' +
+            (bytes / 1000000).toFixed(1).replace('.', ',') + ' МБ';
+          last = bytes;
+        }
+      }
+      return await new Response(new Blob(chunks)).json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function draw() {
     var {root, state, commit} = active;
     if (inventory !== state.inventory) return;
     if (!directory) {
-      root.innerHTML = '<p class="helper">Ищем ЖК в справочнике Авито…</p>';
+      root.innerHTML = '<p class="helper" data-directory-loading>Ищем ЖК в справочнике Авито…</p>';
       if (!pending) {
-        var controller = new AbortController();
-        var timer = setTimeout(() => controller.abort(), 20000);
-        pending = fetch('avito-directory.json', {cache:'no-cache', signal:controller.signal})
-          .then(r => { if (!r.ok) throw Error(); return r.json(); })
+        pending = fetchDirectory()
           .then(data => { directory = index(data); draw(); })
           .catch(() => {
             pending = null;
             directoryFailure();
-          }).finally(() => clearTimeout(timer));
+          });
       }
       return;
     }
