@@ -336,12 +336,14 @@
   var ROOM_PARAMETER_VALUES = ['Студия', '1', '2', '3', '4', '5'];
   var REQUIRED_PARAMETER_CATALOG = [
     { tag: 'NewDevelopmentId', name: 'ID новостройки', kind: 'text', max: 200, supported: true },
-    { tag: 'Address', name: 'Адрес', kind: 'text', max: 500, supported: true }
+    { tag: 'Address', name: 'Адрес', kind: 'text', max: 500, supported: true },
+    { tag: 'Decoration', name: 'Отделка', kind: 'select', values: ['Без отделки', 'Предчистовая', 'Чистовая'], supported: true },
+    { tag: 'ContactPhone', name: 'Контактный телефон', kind: 'text', max: 40, supported: true }
   ];
   var DESCRIPTION_TAGS = ['P', 'BR', 'STRONG', 'EM', 'UL', 'OL', 'LI'];
   var shortcodeLabels = {
     Id: 'ID лота', NewDevelopmentId: 'ID новостройки', Rooms: 'Комнат', Square: 'Площадь',
-    Floor: 'Этаж', Floors: 'Этажей в доме', Price: 'Цена', Decoration: 'Отделка',
+    Floor: 'Этаж', Floors: 'Этажей в доме', Price: 'Цена', Decoration: 'Отделка', ContactPhone: 'Контактный телефон',
     Address: 'Адрес', Category: 'Категория', OperationType: 'Тип сделки', Description: 'Исходное описание',
     id: 'ID лота', house: 'Дом', rooms: 'Комнат', area: 'Площадь', floor: 'Этаж', floors: 'Этажей в доме',
     price: 'Цена', decoration: 'Отделка'
@@ -3791,7 +3793,7 @@
     Object.assign(values, overrides);
     Object.assign(values, {
       id: item.id, house: item.house, rooms: values.Rooms != null ? values.Rooms : item.rooms, area: item.area,
-      floor: item.floor, floors: item.floors, price: item.price, decoration: item.decoration
+      floor: item.floor, floors: item.floors, price: item.price, decoration: values.Decoration || item.decoration
     });
     if (!values.Description) values.Description = item.source_description || '';
     return values;
@@ -3990,12 +3992,13 @@
     return catalog.min != null ? String(catalog.min) : '';
   }
 
-  function effectiveParameters(item) {
+  function effectiveParameters(item, settings) {
+    settings = settings || state.parameterSettings;
     var values = {};
-    state.parameterSettings.bulk_rules.forEach(function (rule) {
+    settings.bulk_rules.forEach(function (rule) {
       if (rule.enabled !== false && ruleMatchesSimple(item, rule)) Object.assign(values, rule.values || {});
     });
-    Object.assign(values, state.parameterSettings.lot_values[item.id] || {});
+    Object.assign(values, settings.lot_values[item.id] || {});
     return values;
   }
 
@@ -4015,6 +4018,10 @@
     if (catalog.kind === 'number') {
       return '<input type="number" data-' + prefix + '-value="' + esc(catalog.tag) + '" min="' + esc(catalog.min) + '" max="' +
         esc(catalog.max) + '" step="' + esc(catalog.step) + '" value="' + esc(value || catalog.min) + '">';
+    }
+    if (catalog.tag === 'ContactPhone') {
+      return '<input type="tel" autocomplete="off" data-' + prefix + '-value="ContactPhone" maxlength="40" value="' +
+        esc(value || '') + '" placeholder="+7 (900) 000-00-00">';
     }
     if (catalog.kind === 'text') {
       return '<input type="text" data-' + prefix + '-value="' + esc(catalog.tag) + '" maxlength="' + esc(catalog.max || 500) +
@@ -4720,7 +4727,7 @@
       canvasText(context, houseText, 70, metaBaseline, '700 ' + houseFontSize + 'px Manrope, Arial', textColor);
     }
     if (state.cardSettings.show_decoration) {
-      var decorationText = String(item.decoration || 'Без отделки');
+      var decorationText = String(parameterValues.Decoration || item.decoration || 'Без отделки');
       var decorationFontSize = 18;
       var decorationWidth = 470 - houseBadgeWidth - (houseBadgeWidth ? 20 : 0);
       do {
@@ -4806,7 +4813,9 @@
     materialPreviewToken += 1;
     var token = materialPreviewToken;
     image.src = versionedUrl(item.image);
-    if (!hasPendingMaterialPreview()) {
+    var decorationChanged = state.cardSettings.show_decoration &&
+      effectiveParameters(item).Decoration !== effectiveParameters(item, state.publishedParameterSettings).Decoration;
+    if (!hasPendingMaterialPreview() && !decorationChanged) {
       image.classList.remove('hidden');
       canvas.classList.add('hidden');
       note.classList.add('hidden');
@@ -4926,7 +4935,21 @@
     state.publishPollTimer = window.setTimeout(pollPublishStatus, 15000);
   }
 
+  function invalidPhone(values) {
+    if (!values || values.ContactPhone == null) return false;
+    var phone = String(values.ContactPhone).trim();
+    var digits = phone.replace(/\D/g, '').length;
+    return !/^\+?[0-9 ()-]+$/.test(phone) || digits < 7 || digits > 15;
+  }
+
   function validateSettings() {
+    var invalidLot = Object.keys(state.parameterSettings.lot_values).find(function (id) {
+      return invalidPhone(state.parameterSettings.lot_values[id]);
+    });
+    if (invalidLot) return 'Проверьте контактный телефон квартиры с ID ' + invalidLot + '.';
+    if (state.parameterSettings.bulk_rules.some(function (rule) { return invalidPhone(rule.values); })) {
+      return 'Проверьте контактный телефон в массовом правиле.';
+    }
     if (state.rules.length > 10) return 'Допускается не более 10 правил.';
     if (state.imageSettings.bulk_rules.length > 30) return 'Допускается не более 30 массовых правил изображений.';
     for (var imageRuleIndex = 0; imageRuleIndex < state.imageSettings.bulk_rules.length; imageRuleIndex += 1) {
@@ -5424,6 +5447,7 @@
       if (catalog.kind === 'richtext' && !String(value).replace(/<[^>]*>/g, '').trim()) { showToast('Описание не может быть пустым.'); return; }
       if ((catalog.kind === 'text' || catalog.kind === 'url') && !String(value).trim()) { showToast('Значение не может быть пустым.'); return; }
       var values = {}; values[catalog.tag] = value;
+      if (invalidPhone(values)) { showToast('Проверьте телефон. Пример +7 (900) 000-00-00.'); return; }
       state.parameterSettings.bulk_rules.push(Object.assign({
         id: 'parameter-rule-' + Date.now(),
         name: catalog.name,
