@@ -2380,8 +2380,30 @@
         (validation.current === false ? ' · после проверки настройки или исходный фид изменились' : '') + '</small>' : '');
     var issues = Array.isArray(validation.issues) ? validation.issues : [];
     protocol.classList.remove('hidden');
+    if (issues.length > 1 && issues.length === validation.checked_ads) {
+      var common = validationIssueMessages(issues[0]).filter(function (message) {
+        return issues.every(function (issue) { return validationIssueMessages(issue).indexOf(message) >= 0; });
+      });
+      if (common.length) {
+        var explanation = document.createElement('span');
+        explanation.textContent = 'Во всех объявлениях есть одинаковые замечания. ' + common.join(' ');
+        summary.appendChild(explanation);
+      }
+    }
+    var report = null;
+    if (/^[a-f0-9]{8,64}$/.test(validation.validation_id || '')) {
+      report = document.createElement('a');
+      report.href = 'https://autoload.avito.ru/api/v2/public/xml_checker/result/' + validation.validation_id + '/';
+      report.target = '_blank';
+      report.rel = 'noopener noreferrer';
+      report.textContent = 'Открыть отчёт Авито ↗';
+      summary.appendChild(report);
+    }
     if (!issues.length) {
-      body.innerHTML = '<div class="validation-empty">В протоколе нет замечаний к структуре XML.</div>';
+      var emptyMessage = validation.status === 'passed' ? 'В протоколе нет замечаний к структуре XML.' :
+        'Авито вернул замечания, но Feed Studio не удалось получить подробности. ' +
+        (report ? 'Откройте отчёт Авито или повторите проверку.' : 'Повторите проверку.');
+      body.innerHTML = '<div class="validation-empty">' + esc(emptyMessage) + '</div>';
       return;
     }
     body.innerHTML = '<div class="validation-issue-list">' + issues.map(function (issue) {
