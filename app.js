@@ -317,7 +317,7 @@
   }
   var draftKey = function () { return 'feed-studio-rules-v1-' + (state.project ? state.project.slug : 'default'); };
   var operationKey = function () { return 'feed-studio-publish-v1-' + (state.project ? state.project.slug : 'default'); };
-  var feedRefreshKey = function () { return 'feed-studio-profitbase-refresh-v1-' + (state.project ? state.project.slug : 'default'); };
+  var feedRefreshKey = function (slug) { return 'feed-studio-profitbase-refresh-v1-' + slug; };
   var formatPrice = function (value) {
     return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Number(value)) + ' ₽';
   };
@@ -2463,10 +2463,18 @@
   }
 
   function storeFeedRefreshOperation(operation) {
+    localStorage.setItem(feedRefreshKey(operation.project), JSON.stringify(operation));
+    if (operation.project !== state.project.slug) return;
     state.feedRefreshOperation = operation;
-    if (operation && state.project) localStorage.setItem(feedRefreshKey(), JSON.stringify(operation));
-    else if (state.project) localStorage.removeItem(feedRefreshKey());
     renderFeedRefreshState();
+  }
+
+  function restoreFeedRefreshState() {
+    state.feedRefreshBusy = false;
+    try { state.feedRefreshOperation = JSON.parse(localStorage.getItem(feedRefreshKey(state.project.slug)) || 'null'); } catch (error) { state.feedRefreshOperation = null; }
+    if (state.feedRefreshOperation && state.feedRefreshOperation.project !== state.project.slug) {
+      state.feedRefreshOperation = null;
+    }
   }
 
   function renderFeedRefreshState() {
@@ -2484,6 +2492,12 @@
     button.className = 'button button-secondary feed-refresh-button';
     var setupSourceMissing = state.setupMode && !(state.sourceFeedStatus && state.sourceFeedStatus.configured);
     button.disabled = setupSourceMissing || state.feedRefreshBusy || ['queued', 'building', 'deploying'].indexOf(status) >= 0 || !state.project || !uploadServiceUrl();
+    button.title = '';
+    if (setupSourceMissing) {
+      button.textContent = 'Обновить исходный фид';
+      button.title = 'Сначала сохраните адрес родительского фида в разделе «Материалы»';
+      return;
+    }
     if (status === 'queued') {
       button.textContent = 'Обновление в очереди…';
       button.classList.add('processing');
@@ -2511,9 +2525,7 @@
       return;
     }
     button.textContent = 'Обновить исходный фид';
-    button.title = setupSourceMissing
-      ? 'Сначала сохраните адрес родительского фида в разделе «Материалы»'
-      : 'Получить актуальный исходный фид выбранного объекта';
+    button.title = 'Получить актуальный исходный фид выбранного объекта';
   }
 
   async function pollFeedRefreshStatus() {
@@ -2528,6 +2540,7 @@
         cache: 'no-store'
       });
       var payload = await response.json().catch(function () { return {}; });
+      if (operation !== state.feedRefreshOperation) return;
       if (!response.ok) throw new Error(payload.error || 'Не удалось получить статус обновления исходного фида.');
       operation.status = String(payload.status || operation.status);
       operation.completedAt = payload.completedAt || operation.completedAt || '';
@@ -2544,6 +2557,7 @@
         return;
       }
     } catch (error) {
+      if (operation !== state.feedRefreshOperation) return;
       operation.message = error.message || 'Не удалось проверить статус обновления.';
       renderFeedRefreshState();
     }
@@ -2561,6 +2575,7 @@
       showToast('Выйдите и войдите в Feed Studio повторно.');
       return;
     }
+    var slug = state.project.slug;
     state.feedRefreshBusy = true;
     renderFeedRefreshState();
     try {
@@ -2573,18 +2588,22 @@
       if (!response.ok) throw new Error(payload.error || 'Не удалось запустить обновление исходного фида.');
       storeFeedRefreshOperation({
         request: payload.request,
-        project: state.project.slug,
+        project: slug,
         status: payload.status || 'queued',
         requestedAt: payload.requestedAt || new Date().toISOString()
       });
+      if (state.project.slug !== slug) return;
       showToast(state.dirty || state.draftSaved ? 'Обновление начато. Черновик настроек не применяется до публикации.' : 'Получаем актуальные данные исходного фида для выбранного объекта.');
       pollFeedRefreshStatus();
     } catch (error) {
-      storeFeedRefreshOperation({ project: state.project.slug, status: 'failed', message: error.message || 'Не удалось запустить обновление.' });
+      if (state.project.slug !== slug) return;
+      storeFeedRefreshOperation({ project: slug, status: 'failed', message: error.message || 'Не удалось запустить обновление.' });
       showToast(error.message || 'Не удалось запустить обновление исходного фида.');
     } finally {
-      state.feedRefreshBusy = false;
-      renderFeedRefreshState();
+      if (state.project.slug === slug) {
+        state.feedRefreshBusy = false;
+        renderFeedRefreshState();
+      }
     }
   }
 
@@ -5572,7 +5591,7 @@
       if (!preservePublication) {
         try { state.publishOperation = JSON.parse(localStorage.getItem(operationKey()) || 'null'); } catch (error) { state.publishOperation = null; }
       }
-      try { state.feedRefreshOperation = JSON.parse(localStorage.getItem(feedRefreshKey()) || 'null'); } catch (error) { state.feedRefreshOperation = null; }
+      restoreFeedRefreshState();
       state.activeRuleId = state.rules[0] ? state.rules[0].id : null;
       state.previewId = null;
       state.materialPreviewId = null;
@@ -5640,6 +5659,7 @@
       state.project = project;
       rememberProject(project.slug);
       state.setupMode = true;
+      restoreFeedRefreshState();
       state.inventory = {
         slug: project.slug,
         project: project.name,
@@ -5696,6 +5716,7 @@
       populateFilters();
       renderAll();
       navigate('assets');
+      pollFeedRefreshStatus();
       setProjectLoading(false);
       loadProjectServices(project.slug, loadToken);
       showToast('Объект открыт в режиме первоначальной настройки.');

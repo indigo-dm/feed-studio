@@ -40,3 +40,38 @@ async function check(modes, expected) {
   await check(['stall','stall','stall'],null);
   console.log('Project load failover OK');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// A response for the previous project must never replace the new project's hint.
+(async()=>{
+  const button = {classList:{add(){}}};
+  const saved = new Map();
+  const previous = {project:'orion',request:'old',status:'building'};
+  const state = {project:{slug:'orion'},feedRefreshOperation:previous,feedRefreshBusy:true};
+  const test = {state, $:id=>id==='#refresh-profitbase'?button:null,uploadServiceUrl:()=>true,
+    localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},
+    window:{FEED_STUDIO_CREDENTIAL:{get:()=> 'mock'}},serviceEndpoint:v=>v,formatDateTime:v=>v,
+    fetch:async()=>({ok:true,json:async()=>({status:'failed',message:'old error'})})};
+  const key = src.match(/var feedRefreshKey = .*;/)[0];
+  vm.runInNewContext(key+'\n'+src.slice(src.indexOf('  function stopFeedRefreshPolling('),src.indexOf('  async function requestFeedRefresh(')),test);
+  const pending = test.pollFeedRefreshStatus();
+  state.project = {slug:'zhk-semya'};
+  state.setupMode = true;
+  test.restoreFeedRefreshState();
+  test.renderFeedRefreshState();
+  await pending;
+  assert.equal(state.feedRefreshBusy,false);
+  assert.equal(state.feedRefreshOperation,null);
+  assert.equal(button.disabled,true);
+  assert.match(button.title,/Сначала сохраните адрес/);
+  test.storeFeedRefreshOperation({project:'orion',status:'published',completedAt:'old date'});
+  assert.equal(state.feedRefreshOperation,null);
+  state.setupMode = false;
+  state.project = {slug:'orion'};
+  test.restoreFeedRefreshState();
+  test.renderFeedRefreshState();
+  assert.match(button.title,/old date/);
+  state.feedRefreshOperation.status = 'queued';
+  test.renderFeedRefreshState();
+  assert.equal(button.title,'');
+  console.log('Project refresh isolation OK');
+})().catch(error=>{console.error(error);process.exitCode=1;});
