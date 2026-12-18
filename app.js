@@ -1900,7 +1900,7 @@
     if (!badge || !detail || !button || !input) return;
     var source = state.sourceFeedStatus;
     button.disabled = state.sourceFeedBusy || !state.project || !uploadServiceUrl();
-    button.textContent = state.sourceFeedBusy ? 'Сохраняем…' : 'Сохранить адрес';
+    button.textContent = state.sourceFeedBusy ? 'Сохраняем…' : 'Сохранить и обновить фид';
     detail.className = 'source-feed-detail';
     badge.className = 'source-feed-badge';
     if (!uploadServiceUrl()) {
@@ -1978,7 +1978,13 @@
       showToast('Выйдите и войдите в Feed Studio повторно.');
       return;
     }
-    var startInitialRefresh = false;
+    if (state.feedRefreshBusy || (state.feedRefreshOperation && ['queued','building','deploying'].includes(state.feedRefreshOperation.status)) ||
+        (state.publishOperation && ['queued','building','deploying'].includes(state.publishOperation.status))) {
+      showToast('Дождитесь завершения текущего обновления и сохраните адрес снова.');
+      return;
+    }
+    var slug = state.project.slug;
+    var saved = false;
     state.sourceFeedRequestToken += 1;
     state.sourceFeedBusy = true;
     renderSourceFeedSettings();
@@ -1990,20 +1996,23 @@
       });
       var payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Не удалось сохранить адрес.');
-      state.sourceFeedStatus = payload;
-      input.value = '';
-      startInitialRefresh = state.setupMode;
-      showToast(startInitialRefresh
-        ? 'Источник подключён. Начинаем первичную загрузку квартир из исходного фида.'
-        : 'Закрытый адрес сохранён. Нажмите «Обновить исходный фид», чтобы получить актуальные данные.');
+      saved = true;
+      if (state.project.slug === slug) {
+        state.sourceFeedStatus = payload;
+        input.value = '';
+        showToast('Адрес сохранён. Запускаем обновление исходного фида.');
+      }
     } catch (error) {
+      if (state.project.slug !== slug) return;
       state.sourceFeedStatus = { error: error.message || 'Не удалось сохранить адрес.' };
       showToast(state.sourceFeedStatus.error);
     } finally {
-      state.sourceFeedBusy = false;
-      renderSourceFeedSettings();
+      if (state.project.slug === slug) {
+        state.sourceFeedBusy = false;
+        renderSourceFeedSettings();
+      }
     }
-    if (startInitialRefresh) await requestFeedRefresh();
+    if (saved) await requestFeedRefresh(slug);
   }
 
   function addBrandColor() {
@@ -2564,9 +2573,10 @@
     state.feedRefreshPollTimer = window.setTimeout(pollFeedRefreshStatus, 10000);
   }
 
-  async function requestFeedRefresh() {
-    if (!state.project || state.feedRefreshBusy) return;
-    if (state.publishOperation && ['queued', 'building'].indexOf(state.publishOperation.status) >= 0) {
+  async function requestFeedRefresh(savedSlug) {
+    var automatic = typeof savedSlug === 'string';
+    if (!state.project || (!automatic && (state.feedRefreshBusy || state.sourceFeedBusy))) return;
+    if (!automatic && state.publishOperation && ['queued', 'building'].indexOf(state.publishOperation.status) >= 0) {
       showToast('Сначала дождитесь применения текущих настроек фида.');
       return;
     }
@@ -2575,14 +2585,16 @@
       showToast('Выйдите и войдите в Feed Studio повторно.');
       return;
     }
-    var slug = state.project.slug;
-    state.feedRefreshBusy = true;
-    renderFeedRefreshState();
+    var slug = automatic ? savedSlug : state.project.slug;
+    if (state.project.slug === slug) {
+      state.feedRefreshBusy = true;
+      renderFeedRefreshState();
+    }
     try {
       var response = await fetch(serviceEndpoint('/refresh'), {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + credential, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project: state.project.slug })
+        body: JSON.stringify({ project: slug })
       });
       var payload = await response.json().catch(function () { return {}; });
       if (!response.ok) throw new Error(payload.error || 'Не удалось запустить обновление исходного фида.');
@@ -2596,9 +2608,9 @@
       showToast(state.dirty || state.draftSaved ? 'Обновление начато. Черновик настроек не применяется до публикации.' : 'Получаем актуальные данные исходного фида для выбранного объекта.');
       pollFeedRefreshStatus();
     } catch (error) {
-      if (state.project.slug !== slug) return;
-      storeFeedRefreshOperation({ project: slug, status: 'failed', message: error.message || 'Не удалось запустить обновление.' });
-      showToast(error.message || 'Не удалось запустить обновление исходного фида.');
+      var message = (automatic ? 'Адрес сохранён. ' : '') + (error.message || 'Не удалось запустить обновление исходного фида.');
+      storeFeedRefreshOperation({ project: slug, status: 'failed', message: message });
+      if (state.project.slug === slug) showToast(message);
     } finally {
       if (state.project.slug === slug) {
         state.feedRefreshBusy = false;
@@ -5564,6 +5576,7 @@
       if (loadToken !== state.projectLoadToken) return;
       state.project = project;
       rememberProject(project.slug);
+      $('#source-feed-url').value = '';
       state.setupMode = false;
       state.inventory = data[0];
       state.status = data[2];
@@ -5658,6 +5671,7 @@
       var settings = payload.settings || {};
       state.project = project;
       rememberProject(project.slug);
+      $('#source-feed-url').value = '';
       state.setupMode = true;
       restoreFeedRefreshState();
       state.inventory = {
