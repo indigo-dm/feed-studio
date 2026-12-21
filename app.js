@@ -707,6 +707,7 @@
   function normalizeParameterSettings(value) {
     var source = value && typeof value === 'object' ? value : {};
     return {
+      price_baselines: clone(source.price_baselines || {}),
       housing_map: clone(source.housing_map || {}),
       lot_values: source.lot_values && typeof source.lot_values === 'object' ? clone(source.lot_values) : {},
       bulk_rules: Array.isArray(source.bulk_rules) ? clone(source.bulk_rules) : []
@@ -1024,7 +1025,8 @@
     var currentParameterLots = state.parameterSettings.lot_values || {};
     var publishedParameterLots = state.publishedParameterSettings.lot_values || {};
     new Set(Object.keys(currentParameterLots).concat(Object.keys(publishedParameterLots))).forEach(function (lotId) {
-      if (!sameValue(currentParameterLots[lotId], publishedParameterLots[lotId])) {
+      if (!sameValue(currentParameterLots[lotId], publishedParameterLots[lotId]) ||
+          (state.parameterSettings.price_baselines || {})[lotId] !== (state.publishedParameterSettings.price_baselines || {})[lotId]) {
         var tags = Object.keys(currentParameterLots[lotId] || publishedParameterLots[lotId] || {}).join(', ');
         add('parameter-lot', lotId, 'Параметры', lotChangeLabel(lotId), 'Изменены параметры Avito' + (tags ? ': ' + tags + '.' : '.'));
       }
@@ -1432,6 +1434,9 @@
       if (published) state.parameterSettings.housing_map[change.key] = clone(published);
       else delete state.parameterSettings.housing_map[change.key];
     } else if (change.kind === 'parameter-lot') {
+      var oldPrice = (state.publishedParameterSettings.price_baselines || {})[change.key];
+      if (oldPrice) (state.parameterSettings.price_baselines ||= {})[change.key] = oldPrice;
+      else clearPriceBaseline(change.key);
       published = state.publishedParameterSettings.lot_values[change.key];
       if (published == null) delete state.parameterSettings.lot_values[change.key];
       else state.parameterSettings.lot_values[change.key] = clone(published);
@@ -1601,6 +1606,7 @@
     if (view === 'preview') renderPreview();
     if (view === 'assets') renderAssets();
     if (view === 'images') renderImages();
+    if (view === 'dashboard') renderPriceWarnings();
     if (view === 'lots') renderLots();
     if (view === 'parameters') renderParameters();
   }
@@ -3878,6 +3884,77 @@
     return doc.body.innerHTML.trim();
   }
 
+  function sourcePrice(item) {
+    var value = String((item.source_values || {}).Price || '').replace(/\s/g, '').replace(',', '.');
+    return /^\d+(?:\.\d+)?$/.test(value) ? value : '';
+  }
+
+  function clearPriceBaseline(id) {
+    if (state.parameterSettings.price_baselines) delete state.parameterSettings.price_baselines[id];
+  }
+
+  function rememberSource(holder, item) {
+    var current = sourcePrice(item);
+    if (current) (holder.price_baselines ||= {})[item.id] = current;
+  }
+
+  function changedPrices() {
+    var settings = state.parameterSettings;
+    var rules = settings.bulk_rules.filter(r => r.enabled !== false && r.values && r.values.Price).reverse();
+    var changes = [];
+    for (var item of state.inventory.items) {
+      var personal = (settings.lot_values[item.id] || {}).Price;
+      var rule = !personal && rules.find(r => ruleMatchesSimple(item, r));
+      if (!personal && !rule) continue;
+      var holder = personal ? settings : rule;
+      var amount = personal || rule.values.Price;
+      var token = (personal ? 'lot' : 'rule-' + rule.id) + ':' + amount;
+      var previous = (holder.price_baselines || {})[item.id] || (item.price_watch || {})[token];
+      var now = sourcePrice(item);
+      if (previous && now && Number(previous) !== Number(now)) {
+        changes.push({ item, holder, amount, previous, now, personal });
+      }
+    }
+    return changes;
+  }
+
+  function renderPriceWarnings() {
+    if (!state.inventory) return;
+    var changes = changedPrices();
+    var excluded = new Set(state.excludedLotIds);
+    $$('.price-alerts').forEach(function (root) {
+      root.hidden = !changes.length;
+      var list = root.querySelector('details');
+      if (!changes.length) { list.open = false; list.innerHTML = ''; return; }
+      list.innerHTML = '<summary>Изменилась цена в исходном фиде · ' + changes.length + '</summary>' +
+        '<p>Проверьте назначенные цены. Они сохранятся при обновлении фида. Чтобы принять новую исходную цену за точку отсчёта, нажмите «Оставить цену» и примените изменения к фиду.</p>' +
+        changes.map(function (row, index) {
+          var lot = row.item, number = (lot.source_values || {}).ApartmentNumber;
+          return '<div class="price-alert-row"><div><strong>' +
+            (number ? 'Кв. ' + esc(number) + ' · ' : '') + 'ID ' + esc(lot.id) + '</strong>' +
+            '<br>В источнике ' + formatPrice(row.previous) + ' → ' + formatPrice(row.now) +
+            '<br>' + (excluded.has(String(lot.id)) ? 'Исключена из фида · назначено ' : 'К выгрузке ') +
+            '<strong>' + formatPrice(row.amount) + '</strong>' + (row.personal ? ' · индивидуально' : ' · массовое правило') +
+            '</div><button type="button" class="button button-secondary" data-review="' + index + '">Открыть квартиру</button>' +
+            '<button type="button" class="button button-secondary" data-keep="' + index + '">Оставить цену</button></div>';
+        }).join('');
+      list.onclick = function (event) {
+        var button = event.target.closest('button');
+        if (!button) return;
+        if (button.dataset.review != null) {
+          openIndividualLot('parameters', changes[button.dataset.review].item.id);
+          $('#parameter-list [data-param-value="Price"]')?.focus();
+          return;
+        }
+        var row = changes[button.dataset.keep];
+        rememberSource(row.holder, row.item);
+        setDirty(true);
+        renderPriceWarnings();
+        showToast('Цена сохранится. Для подтверждения нажмите «Применить к фиду».');
+      };
+    });
+  }
+
   function effectivePrice(item, settings) {
     var assigned = effectiveParameters(item, settings).Price;
     return assigned || (item.source_values || {}).Price || item.price;
@@ -4236,6 +4313,7 @@
       button.addEventListener('click', function () {
         var id = button.dataset.deleteParameterIndividual;
         if (!window.confirm('Удалить все индивидуальные параметры для лота ID ' + id + '?')) return;
+        clearPriceBaseline(id);
         delete state.parameterSettings.lot_values[id];
         setDirty(true);
         renderParameters();
@@ -4320,6 +4398,7 @@
 
   function renderParameters() {
     if (!state.inventory) return;
+    renderPriceWarnings();
     renderHousingPanel();
     renderToolbarApartmentFilter('parameter-apartment-filter', state.parameterFilters, renderParameters);
     updateChessboardButton('parameters');
@@ -4389,6 +4468,7 @@
           showToast('Укажите цену в целых рублях больше нуля.');
           return;
         }
+        if (tag === 'Price' && next !== effectivePrice(item)) rememberSource(state.parameterSettings, item);
         state.parameterSettings.lot_values[item.id][tag] = next;
         setDirty(true);
         if (tag === 'NewDevelopmentId' || tag === 'Price') renderParameters();
@@ -4397,6 +4477,7 @@
     $$('[data-remove-parameter]', $('#parameter-list')).forEach(function (button) {
       button.addEventListener('click', function () {
         if (button.disabled) return;
+        if (button.dataset.removeParameter === 'Price') clearPriceBaseline(item.id);
         delete state.parameterSettings.lot_values[item.id][button.dataset.removeParameter];
         if (!Object.keys(state.parameterSettings.lot_values[item.id]).length) delete state.parameterSettings.lot_values[item.id];
         setDirty(true);
@@ -5638,6 +5719,7 @@
       if (Object.prototype.hasOwnProperty.call(effectiveParameters(item), catalog.tag)) {
         showToast('Этот параметр уже назначен квартире.'); return;
       }
+      if (catalog.tag === 'Price') rememberSource(state.parameterSettings, item);
       state.parameterSettings.lot_values[item.id][catalog.tag] = initialParameterValue(catalog, item);
       setDirty(true);
       renderParameters();
@@ -5677,12 +5759,14 @@
       if ((catalog.kind === 'text' || catalog.kind === 'url') && !String(value).trim()) { showToast('Значение не может быть пустым.'); return; }
       var values = {}; values[catalog.tag] = value;
       if (invalidPhone(values)) { showToast('Проверьте телефон. Пример +7 (900) 000-00-00.'); return; }
-      state.parameterSettings.bulk_rules.push(Object.assign({
+      var assignment = Object.assign({
         id: 'parameter-rule-' + Date.now(),
         name: catalog.name,
         enabled: true,
         values: values
-      }, filterRuleFrom(state.parameterFilters, items)));
+      }, filterRuleFrom(state.parameterFilters, items));
+      if (catalog.tag === 'Price') items.forEach(item => rememberSource(assignment, item));
+      state.parameterSettings.bulk_rules.push(assignment);
       setDirty(true);
       renderParameters();
       showToast('Параметр назначен для ' + items.length + ' квартир');
