@@ -40,7 +40,7 @@
   function loadApplication() {
     if (document.querySelector('script[data-feed-studio-app]')) return;
     var script = document.createElement('script');
-    script.src = 'app.js?v=20261222-floors';
+    script.src = 'app.js?v=20261222-house-type';
     script.dataset.feedStudioApp = '1';
     document.body.appendChild(script);
   }

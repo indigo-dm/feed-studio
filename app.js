@@ -339,13 +339,14 @@
     { tag: 'Price', name: 'Цена', kind: 'text', supported: true },
     { tag: 'NewDevelopmentId', name: 'ID новостройки', kind: 'text', max: 200, supported: true },
     { tag: 'Address', name: 'Адрес', kind: 'text', max: 500, supported: true },
+    { tag: 'HouseType', name: 'Тип дома', kind: 'select', values: ['Кирпичный', 'Панельный', 'Блочный', 'Монолитный', 'Монолитно-кирпичный'], supported: true },
     { tag: 'Decoration', name: 'Отделка', kind: 'select', values: ['Без отделки', 'Предчистовая', 'Чистовая'], supported: true },
     { tag: 'ContactPhone', name: 'Контактный телефон', kind: 'text', max: 40, supported: true }
   ];
   var DESCRIPTION_TAGS = ['P', 'BR', 'STRONG', 'EM', 'UL', 'OL', 'LI'];
   var shortcodeLabels = {
     Id: 'ID лота', NewDevelopmentId: 'ID новостройки', Rooms: 'Комнат', Square: 'Площадь',
-    Floor: 'Этаж', Floors: 'Этажей в доме', Price: 'Цена', Decoration: 'Отделка', ContactPhone: 'Контактный телефон',
+    Floor: 'Этаж', Floors: 'Этажей в доме', Price: 'Цена', HouseType: 'Тип дома', Decoration: 'Отделка', ContactPhone: 'Контактный телефон',
     Address: 'Адрес', Category: 'Категория', OperationType: 'Тип сделки', Description: 'Исходное описание',
     id: 'ID лота', house: 'Дом', rooms: 'Комнат', area: 'Площадь', floor: 'Этаж', floors: 'Этажей в доме',
     price: 'Цена', decoration: 'Отделка'
@@ -4023,7 +4024,7 @@
 
   function descriptionShortcodeOptions(item) {
     var values = descriptionValues(item);
-    var preferred = ['Rooms', 'Square', 'Floor', 'Floors', 'Price', 'Decoration', 'Address', 'Id', 'NewDevelopmentId'];
+    var preferred = ['Rooms', 'Square', 'Floor', 'Floors', 'Price', 'HouseType', 'Decoration', 'Address', 'Id', 'NewDevelopmentId'];
     var keys = Object.keys(values).filter(function (key) {
       if (key === DESCRIPTION_TAG || values[key] == null || !String(values[key]).trim()) return false;
       var canonical = shortcodeCanonicalAliases[key];
@@ -4183,6 +4184,7 @@
     if (catalog.kind === 'richtext') return '';
     if (catalog.kind === 'multi') return [catalog.values[0]];
     var source = item && item.source_values ? item.source_values[catalog.tag] : null;
+    if (catalog.tag === 'HouseType') return catalog.values.includes(source) ? source : '';
     if (source != null && String(source).trim()) return String(source).trim();
     if (catalog.default != null) return String(catalog.default);
     if (catalog.values && catalog.values.length) return catalog.values[0];
@@ -4250,7 +4252,8 @@
       return '<input type="url" data-' + prefix + '-value="' + esc(catalog.tag) + '" maxlength="' + esc(catalog.max || 1500) +
         '" value="' + esc(value || '') + '" placeholder="https://vkvideo.ru/video-… или https://rutube.ru/video/…/">';
     }
-    return '<select data-' + prefix + '-value="' + esc(catalog.tag) + '">' + (catalog.values || []).map(function (option) {
+    var placeholder = catalog.tag === 'HouseType' ? '<option value="" disabled' + (catalog.values.includes(value) ? '' : ' selected') + '>Выберите тип дома</option>' : '';
+    return '<select data-' + prefix + '-value="' + esc(catalog.tag) + '">' + placeholder + (catalog.values || []).map(function (option) {
       return '<option value="' + esc(option) + '" ' + (String(value) === String(option) ? 'selected' : '') + '>' + esc(option) + '</option>';
     }).join('') + '</select>';
   }
@@ -4278,7 +4281,7 @@
     var catalog = parameterByTag($('#bulk-parameter-tag').value);
     var root = $('#bulk-parameter-value');
     var item = state.inventory.items.find(function (lot) { return lot.id === state.parameterLotId; }) || state.inventory.items[0];
-    var defaultValue = catalog && ['Price', 'Floors'].includes(catalog.tag) ? '' : initialParameterValue(catalog, item);
+    var defaultValue = catalog && ['Price', 'Floors', 'HouseType'].includes(catalog.tag) ? '' : initialParameterValue(catalog, item);
     root.innerHTML = catalog ? '<label class="field"><span>Значение</span>' + parameterControl(catalog, defaultValue, 'bulk-param') + '</label>' : '';
     if (catalog && catalog.tag === 'Floors') {
       root.insertAdjacentHTML('beforeend', '<small>Укажите общее число этажей в доме. Если у корпусов разная этажность, создайте отдельное правило для каждого. Этаж квартиры не изменится.</small>');
@@ -4501,7 +4504,7 @@
         if (tag === 'Price' && next !== effectivePrice(item)) rememberSource(state.parameterSettings, item);
         state.parameterSettings.lot_values[item.id][tag] = next;
         setDirty(true);
-        if (tag === 'NewDevelopmentId' || tag === 'Price' || tag === 'Floors') renderParameters();
+        if (tag === 'NewDevelopmentId' || tag === 'Price' || tag === 'Floors' || tag === 'HouseType') renderParameters();
       });
     });
     $$('[data-remove-parameter]', $('#parameter-list')).forEach(function (button) {
@@ -5282,6 +5285,7 @@
 
   function validateSettings() {
     var assignments = Object.values(state.parameterSettings.lot_values).concat(state.parameterSettings.bulk_rules.map(function (r) { return r.values; }));
+    if (assignments.some(v => v && v.HouseType != null && !parameterByTag('HouseType').values.includes(v.HouseType))) return 'Выберите тип дома из списка.';
     if (assignments.some(v => v && v.Floors != null && !validPositiveInteger(v.Floors))) return 'Укажите этажность целым числом больше нуля.';
     if (assignments.some(v => v && v.Floors != null)) {
       for (var item of state.inventory.items) {
@@ -5793,6 +5797,7 @@
       if (!items.length) { showToast('По текущим фильтрам нет квартир.'); return; }
       if (!catalog) return;
       var value = readParameterControl($('#bulk-parameter-value'), catalog, 'bulk-param');
+      if (catalog.tag === 'HouseType' && !catalog.values.includes(value)) { showToast('Выберите тип дома из списка.'); return; }
       if (catalog.tag === 'Floors') {
         var error = floorsError(value, items.filter(item => !(state.parameterSettings.lot_values[item.id] || {}).Floors));
         if (error) { showToast(error); return; }
