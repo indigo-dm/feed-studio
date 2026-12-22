@@ -335,6 +335,7 @@
   var DESCRIPTION_TAG = 'Description';
   var ROOM_PARAMETER_VALUES = ['Студия', '1', '2', '3', '4', '5'];
   var REQUIRED_PARAMETER_CATALOG = [
+    { tag: 'Floors', name: 'Этажность', kind: 'text', supported: true },
     { tag: 'Price', name: 'Цена', kind: 'text', supported: true },
     { tag: 'NewDevelopmentId', name: 'ID новостройки', kind: 'text', max: 200, supported: true },
     { tag: 'Address', name: 'Адрес', kind: 'text', max: 500, supported: true },
@@ -2215,7 +2216,7 @@
       '<div class="lot-image"><img src="' + esc(versionedUrl(item.thumbnail || item.image)) + '" alt="' + esc(item.house + ', ' + roomApartmentLabel(effectiveRooms)) + '" loading="lazy" decoding="async" width="480" height="360">' +
       '<span class="lot-badge">' + (excluded ? 'Исключён из фида' : esc(item.house) + (rule ? ' · акция' : '')) + '</span></div>' +
       '<div class="lot-body"><div class="lot-title"><strong>' + esc(roomApartmentLabel(effectiveRooms)) + ' · ' + esc(formatArea(item.area)) + '</strong><span>ID ' + esc(item.id) + '</span></div>' +
-      '<div class="lot-meta">' + esc(formatPrice(effectivePrice(item))) + ' · этаж ' + esc(item.floor) + '/' + esc(item.floors) + '</div>' +
+      '<div class="lot-meta">' + esc(formatPrice(effectivePrice(item))) + ' · этаж ' + esc(floorLabelFor(item)) + '</div>' +
       '<div class="lot-actions"><button data-preview="' + esc(item.id) + '">Предпросмотр</button>' +
       '<button class="lot-feed-toggle ' + (excluded ? 'restore' : '') + '" data-toggle-feed-lot="' + esc(item.id) + '">' +
       (excluded ? 'Вернуть в фид' : 'Исключить из фида') + '</button></div></div></article>';
@@ -3960,7 +3961,24 @@
     return assigned || (item.source_values || {}).Price || item.price;
   }
 
-  function validPrice(value) {
+  function effectiveFloors(item, settings) {
+    var assigned = effectiveParameters(item, settings).Floors;
+    if (assigned != null) return assigned;
+    return (item.source_values || {}).Floors || ((item.feed_parameters || {}).Floors ? '' : item.floors || '');
+  }
+
+  function floorLabelFor(item) {
+    var total = effectiveFloors(item);
+    return String(item.floor || '') + (total ? '/' + total : '');
+  }
+
+  function floorsError(value, items) {
+    if (!validPositiveInteger(value)) return 'Укажите этажность целым числом больше нуля.';
+    var conflict = items.find(item => Number(item.floor) > Number(value));
+    return conflict ? 'Этажность меньше этажа квартиры. Лот ' + conflict.id + ', этаж ' + conflict.floor + '.' : '';
+  }
+
+  function validPositiveInteger(value) {
     return /^[1-9][0-9]*$/.test(value) && Number.isSafeInteger(Number(value));
   }
 
@@ -3971,7 +3989,7 @@
     Object.assign(values, overrides);
     Object.assign(values, {
       id: item.id, house: item.house, rooms: values.Rooms != null ? values.Rooms : item.rooms, area: item.area,
-      floor: item.floor, floors: item.floors, price: values.Price || item.price, decoration: values.Decoration || item.decoration
+      floor: item.floor, floors: effectiveFloors(item), price: values.Price || item.price, decoration: values.Decoration || item.decoration
     });
     if (!values.Description) values.Description = item.source_description || '';
     return values;
@@ -4212,6 +4230,10 @@
       return '<input type="number" data-' + prefix + '-value="' + esc(catalog.tag) + '" min="' + esc(catalog.min) + '" max="' +
         esc(catalog.max) + '" step="' + esc(catalog.step) + '" value="' + esc(value || catalog.min) + '">';
     }
+    if (catalog.tag === 'Floors') {
+      return '<input type="text" inputmode="numeric" data-' + prefix + '-value="Floors" value="' + esc(value || '') +
+        '" placeholder="Количество этажей в доме" aria-label="Этажность">';
+    }
     if (catalog.tag === 'Price') {
       return '<input type="text" inputmode="numeric" data-' + prefix + '-value="Price" value="' + esc(value || '') +
         '" placeholder="Цена в целых рублях" aria-label="Цена в рублях">';
@@ -4242,6 +4264,7 @@
       return $$('[data-' + prefix + '-multi="' + catalog.tag + '"]:checked', root).map(function (input) { return input.value; });
     }
     var control = $('[data-' + prefix + '-value="' + catalog.tag + '"]', root);
+    if (control && catalog.tag === 'Floors') return control.value.trim();
     if (control && catalog.tag === 'Price') return control.value.trim().replace(/[ \u00a0\u202f]/g, '');
     return control ? control.value : '';
   }
@@ -4255,8 +4278,11 @@
     var catalog = parameterByTag($('#bulk-parameter-tag').value);
     var root = $('#bulk-parameter-value');
     var item = state.inventory.items.find(function (lot) { return lot.id === state.parameterLotId; }) || state.inventory.items[0];
-    var defaultValue = catalog && catalog.tag === 'Price' ? '' : initialParameterValue(catalog, item);
+    var defaultValue = catalog && ['Price', 'Floors'].includes(catalog.tag) ? '' : initialParameterValue(catalog, item);
     root.innerHTML = catalog ? '<label class="field"><span>Значение</span>' + parameterControl(catalog, defaultValue, 'bulk-param') + '</label>' : '';
+    if (catalog && catalog.tag === 'Floors') {
+      root.insertAdjacentHTML('beforeend', '<small>Укажите общее число этажей в доме. Если у корпусов разная этажность, создайте отдельное правило для каждого. Этаж квартиры не изменится.</small>');
+    }
     if (catalog && catalog.tag === 'Price') {
       root.insertAdjacentHTML('beforeend', '<small>Укажите полную стоимость квартиры в рублях. Одна сумма заменит цену из исходного фида для всей выборки. Индивидуальная цена имеет приоритет.</small>');
     }
@@ -4331,7 +4357,7 @@
     }
     var apartmentNumber = apartmentNumberForItem(item);
     var floor = String(item.floor || '').trim();
-    var floors = String(item.floors || '').trim();
+    var floors = String(effectiveFloors(item)).trim();
     var floorLabel = floor || 'Не передан';
     if (floor && floors) floorLabel += ' / ' + floors;
     var image = planThumbnailForItem(item);
@@ -4463,7 +4489,11 @@
         var catalog = parameterByTag(tag);
         if (!state.parameterSettings.lot_values[item.id]) state.parameterSettings.lot_values[item.id] = {};
         var next = readParameterControl($('#parameter-list'), catalog, 'param');
-        if (tag === 'Price' && !validPrice(next)) {
+        if (tag === 'Floors') {
+          var error = floorsError(next, [item]);
+          if (error) { control.value = effectiveFloors(item); showToast(error); return; }
+        }
+        if (tag === 'Price' && !validPositiveInteger(next)) {
           control.value = effectivePrice(item);
           showToast('Укажите цену в целых рублях больше нуля.');
           return;
@@ -4471,7 +4501,7 @@
         if (tag === 'Price' && next !== effectivePrice(item)) rememberSource(state.parameterSettings, item);
         state.parameterSettings.lot_values[item.id][tag] = next;
         setDirty(true);
-        if (tag === 'NewDevelopmentId' || tag === 'Price') renderParameters();
+        if (tag === 'NewDevelopmentId' || tag === 'Price' || tag === 'Floors') renderParameters();
       });
     });
     $$('[data-remove-parameter]', $('#parameter-list')).forEach(function (button) {
@@ -4816,7 +4846,7 @@
     $('#preview-title').textContent = roomApartmentLabel(previewRooms) + ', ' + formatArea(item.area);
     $('#preview-details').innerHTML =
       '<div><dt>Дом</dt><dd>' + esc(item.house) + '</dd></div><div><dt>ID</dt><dd>' + esc(item.id) + '</dd></div>' +
-      '<div><dt>Цена</dt><dd>' + esc(formatPrice(effectivePrice(item))) + '</dd></div><div><dt>Этаж</dt><dd>' + esc(item.floor + '/' + item.floors) + '</dd></div>';
+      '<div><dt>Цена</dt><dd>' + esc(formatPrice(effectivePrice(item))) + '</dd></div><div><dt>Этаж</dt><dd>' + esc(floorLabelFor(item)) + '</dd></div>';
     var rule = appliedRule(item);
     var promo = $('#live-promo');
     promo.classList.toggle('hidden', !rule);
@@ -5054,7 +5084,7 @@
     context.fillRect(614, 698, 500, 1);
     var centers = [690, 860, 1030];
     var labels = [isStudioRoom(effectiveRooms) ? 'ТИП' : 'КОМНАТ', 'ПЛОЩАДЬ', 'ЭТАЖ'];
-    var values = [String(effectiveRooms || ''), formatArea(item.area), String(item.floor || '') + '/' + String(item.floors || '')];
+    var values = [String(effectiveRooms || ''), formatArea(item.area), floorLabelFor(item)];
     centers.forEach(function (center, index) {
       canvasText(context, labels[index], center, 758, '600 16px Manrope, Arial', subtitleColor, 'center');
       canvasText(context, values[index], center, 812, index === 0 && isStudioRoom(effectiveRooms) ? '800 25px Manrope, Arial' : '800 38px Manrope, Arial', primary, 'center');
@@ -5122,7 +5152,8 @@
     var decorationChanged = state.cardSettings.show_decoration &&
       effectiveParameters(item).Decoration !== effectiveParameters(item, state.publishedParameterSettings).Decoration;
     var priceChanged = effectivePrice(item) !== effectivePrice(item, state.publishedParameterSettings);
-    if (!hasPendingMaterialPreview() && !decorationChanged && !priceChanged) {
+    var floorsChanged = effectiveFloors(item) !== effectiveFloors(item, state.publishedParameterSettings);
+    if (!hasPendingMaterialPreview() && !decorationChanged && !priceChanged && !floorsChanged) {
       image.classList.remove('hidden');
       canvas.classList.add('hidden');
       note.classList.add('hidden');
@@ -5251,7 +5282,16 @@
 
   function validateSettings() {
     var assignments = Object.values(state.parameterSettings.lot_values).concat(state.parameterSettings.bulk_rules.map(function (r) { return r.values; }));
-    if (assignments.some(function (v) { return v && v.Price != null && !validPrice(v.Price); })) return 'Укажите цену в целых рублях больше нуля.';
+    if (assignments.some(v => v && v.Floors != null && !validPositiveInteger(v.Floors))) return 'Укажите этажность целым числом больше нуля.';
+    if (assignments.some(v => v && v.Floors != null)) {
+      for (var item of state.inventory.items) {
+        var total = effectiveParameters(item).Floors;
+        if (total == null) continue;
+        var error = floorsError(total, [item]);
+        if (error) return error;
+      }
+    }
+    if (assignments.some(function (v) { return v && v.Price != null && !validPositiveInteger(v.Price); })) return 'Укажите цену в целых рублях больше нуля.';
     var invalidLot = Object.keys(state.parameterSettings.lot_values).find(function (id) {
       return invalidPhone(state.parameterSettings.lot_values[id]);
     });
@@ -5753,7 +5793,11 @@
       if (!items.length) { showToast('По текущим фильтрам нет квартир.'); return; }
       if (!catalog) return;
       var value = readParameterControl($('#bulk-parameter-value'), catalog, 'bulk-param');
-      if (catalog.tag === 'Price' && !validPrice(value)) { showToast('Укажите цену в целых рублях больше нуля.'); return; }
+      if (catalog.tag === 'Floors') {
+        var error = floorsError(value, items.filter(item => !(state.parameterSettings.lot_values[item.id] || {}).Floors));
+        if (error) { showToast(error); return; }
+      }
+      if (catalog.tag === 'Price' && !validPositiveInteger(value)) { showToast('Укажите цену в целых рублях больше нуля.'); return; }
       if (catalog.kind === 'multi' && !value.length) { showToast('Выберите хотя бы одно значение.'); return; }
       if (catalog.kind === 'richtext' && !String(value).replace(/<[^>]*>/g, '').trim()) { showToast('Описание не может быть пустым.'); return; }
       if ((catalog.kind === 'text' || catalog.kind === 'url') && !String(value).trim()) { showToast('Значение не может быть пустым.'); return; }
